@@ -39,6 +39,8 @@ public class SurfacePathFinder extends PathFinder {
 	/** False while the mob waits after a missed jump. */
 	private boolean allowJumps = true;
 	private net.minecraft.world.level.Level level;
+	/** The space that the mob needs. A cell that is too small is not a node. */
+	private Clearance clearance = Clearance.DEFAULT;
 
 	private record Key(long pos, int side) {
 	}
@@ -68,6 +70,7 @@ public class SurfacePathFinder extends PathFinder {
 		this.level = mob.level();
 		this.maxFall = Math.max(1, mob.getMaxFallDistance());
 		this.chasing = mob.getTarget() != null;
+		this.clearance = Clearance.of(mob);
 		Direction startSide = mob instanceof Climber climber ? climber.spiders$state().groundSide : Direction.DOWN;
 		BlockPos startPos = mob.blockPosition();
 		startSide = this.findStartSide(level, startPos, startSide);
@@ -197,6 +200,7 @@ public class SurfacePathFinder extends PathFinder {
 			}
 		}
 		this.addDiagonals(level, nodes, pos, side, result);
+		result.removeIf(n -> n.kind != SurfaceNode.Kind.SWIM && !this.clearance.fits(level, n.asBlockPos(), n.side));
 		if (dev.satyrn.spiders.SpidersConfig.preventClimbingInRain) {
 			result.removeIf(n -> n.kind == SurfaceNode.Kind.WALK && n.side.getAxis() != Direction.Axis.Y
 				&& this.level.isRainingAt(n.asBlockPos()));

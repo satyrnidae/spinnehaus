@@ -34,6 +34,8 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 	private final T climber;
 	private @Nullable BlockPos fallbackTarget;
 	private int jumpsStarted;
+	/** The clearance that the current path was made for. */
+	private Clearance clearance = Clearance.DEFAULT;
 	private SurfacePathFinder finder;
 	/** The landing node of the jump in flight, or null. */
 	private @Nullable SurfaceNode jumpNode;
@@ -108,6 +110,14 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 	@Override
 	public void tick() {
 		this.finder.setAllowJumps(this.mob.tickCount >= this.noJumpUntil);
+		Clearance clearance = Clearance.of(this.mob);
+		if (!clearance.equals(this.clearance)) {
+			// A rider mounted or dismounted, or the size changed. The old path may not fit the new size.
+			this.clearance = clearance;
+			if (this.jumpNode == null && !this.isDone()) {
+				this.recomputePath();
+			}
+		}
 		this.tickPose();
 		if (this.jumpNode != null) {
 			this.tickJump();

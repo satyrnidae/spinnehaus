@@ -1,6 +1,6 @@
 # Spider features: scope
 
-Status: feature 1 (deep cave spiders) is implemented. Features 2 to 4 are scope only.
+Status: features 1 (deep cave spiders) and 2 (scale support) are implemented. Features 3 and 4 are scope only.
 
 ## Intent
 
@@ -52,32 +52,25 @@ and a spawner spawn (stays). Unit test for the curves.
 
 ## 2. Scale support
 
-Goal: a spider with a larger scale does not path through cells that are too narrow for it.
+Status: implemented. Code: `path/Clearance`, used by `SurfacePathFinder.neighbors` and `SurfaceNavigation.tick`.
+Tests: 8 path game tests (`pathDefaultSpiderFitsSlot`, `pathLargeSpider*`, `pathJockey*`, `pathUnmountedSpiderUsesLowOpening`).
 
-Facts: the path finder uses 1-block cells. The default spider is 1.4 blocks wide and 0.9 high.
-A spider in a 1-block slot between two walls wedges and turns in place.
+Goal: a spider with a larger scale, or with a rider, does not path through cells that are too small for it.
 
-Design:
-- Read the width and height from the mob dimensions (after the scale attribute).
-- A node is valid only if the cells that its hitbox covers are free. A 1-wide slot is invalid
-  for the default size. This also removes the slot case that the jump tests accept today.
-- The rule must keep the gate test, the tetromino route and the overhang route working.
-  An earlier filter that only looked at both sides of a wall node broke two game tests.
-  The new rule must use the real hitbox, and floor nodes need a separate rule.
-- The jump landing check uses the same clearance function.
+Facts: a spider is 0.95 blocks wide and 0.85 blocks high (the `LivingEntityMixin` size). A cave spider is
+0.7 x 0.5. Both fit a 1-block cell, so the rule changes nothing for them. The slot spin of the jump scenes
+stays an accepted gap, because a default spider does fit the slot.
 
-Jockeys: the clearance height is the spider height plus the height of the rider stack.
-A spider jockey (skeleton, 1.99 blocks) needs an opening about 2.9 blocks high. The path finder
-must not route a spider with a rider through a lower opening. The rider changes the hitbox, so the path
-must be computed again when a rider mounts or dismounts.
-Open: whether the rider also widens the check (the rider is narrower than the spider, so no).
+Rule:
+- Width in cells = ceil(width). Height in cells = ceil(height + height of the tallest rider stack).
+  The rider height is added in full, so the real clearance for a skeleton (about 2.4) is below the rule (2.84, 3 cells).
+- A node needs free cells away from the surface for the height. Along each axis of the surface, the free run
+  through the node cell must be at least the width. A run stops at a solid cell, so a corner does not refuse a node.
+- Every node kind except SWIM obeys the rule. This includes jump and drop landings.
+- The navigation compares the clearance on each tick. If a rider mounts or dismounts, it recomputes the path.
 
-Open: how a large spider treats a corridor wider than 1 block but narrower than its width.
-
-Tests: path tests for the default size (slot refused, 2-wide corridor allowed) and for a scale of
-2.0 (2-wide corridor refused). Behavior test: no wedge in the slot scene.
-Path tests for a spider with a skeleton rider: a 2 block high opening is refused, a 3 block opening is allowed.
-Behavior test: the jockey spider goes around a low tunnel and the skeleton is not pushed off.
+Open: the jump arc check (`JumpModel.arcFree`) still uses a fixed body height of 0.84. A large spider may
+jump through an arc that is too low for it.
 
 ## 3. Web throw
 

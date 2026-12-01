@@ -1119,4 +1119,104 @@ public class CeilingGameTests {
 			helper.succeed();
 		});
 	}
+
+	/**
+	 * A closed box with a stone block in the middle. A corridor through the block is the only way to the far side.
+	 * The corridor is the given number of cells wide and high.
+	 */
+	private static void buildCorridor(GameTestHelper helper, int width, int height) {
+		isolate(helper, 0, 1, 9, 3);
+		floor(helper, 0, 9, 1, 3, -1);
+		floor(helper, 0, 9, 1, 3, 9);
+		for (int y = 0; y <= 8; y++) {
+			floor(helper, 3, 6, 1, 3, y);
+		}
+		for (int y = 0; y < height; y++) {
+			clearBox(helper, 3, y, 2, 6, y, 1 + width);
+		}
+	}
+
+	private static boolean reachesFarSide(GameTestHelper helper, Spider spider) {
+		spider.refreshDimensions();
+		Path path = pathTo(helper, spider, new BlockPos(8, 0, 2));
+		return path != null && path.canReach();
+	}
+
+	private static Spider scaledSpider(GameTestHelper helper, double scale) {
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		spider.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.SCALE).setBaseValue(scale);
+		spider.refreshDimensions();
+		return spider;
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathDefaultSpiderFitsSlot(GameTestHelper helper) {
+		buildCorridor(helper, 1, 1);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		helper.assertTrue(reachesFarSide(helper, spider), Component.literal("The default spider does not fit a slot of 1 x 1"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathLargeSpiderRefusesSlot(GameTestHelper helper) {
+		buildCorridor(helper, 1, 3);
+		Spider spider = scaledSpider(helper, 1.2);
+		helper.assertTrue(!reachesFarSide(helper, spider), Component.literal("A spider of scale 1.2 fits a slot that is 1 wide"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathLargeSpiderUsesWideCorridor(GameTestHelper helper) {
+		buildCorridor(helper, 2, 3);
+		Spider spider = scaledSpider(helper, 1.2);
+		helper.assertTrue(reachesFarSide(helper, spider), Component.literal("A spider of scale 1.2 does not fit a corridor that is 2 wide"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathLargeSpiderRefusesLowCorridor(GameTestHelper helper) {
+		buildCorridor(helper, 2, 1);
+		Spider spider = scaledSpider(helper, 1.2);
+		helper.assertTrue(!reachesFarSide(helper, spider), Component.literal("A spider of scale 1.2 fits a corridor that is 1 high"));
+		helper.succeed();
+	}
+
+	private static Spider jockeySpider(GameTestHelper helper) {
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		net.minecraft.world.entity.monster.skeleton.Skeleton rider = helper.spawn(EntityTypes.SKELETON, new Vec3(1.5, 0, 2.5));
+		rider.setNoAi(true);
+		rider.startRiding(spider, true, false);
+		return spider;
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathJockeyRefusesLowOpening(GameTestHelper helper) {
+		buildCorridor(helper, 1, 2);
+		Spider spider = jockeySpider(helper);
+		helper.assertTrue(!reachesFarSide(helper, spider), Component.literal("A spider with a skeleton fits an opening that is 2 high"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathJockeyUsesTallOpening(GameTestHelper helper) {
+		buildCorridor(helper, 1, 3);
+		Spider spider = jockeySpider(helper);
+		helper.assertTrue(reachesFarSide(helper, spider), Component.literal("A spider with a skeleton does not fit an opening that is 3 high"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathUnmountedSpiderUsesLowOpening(GameTestHelper helper) {
+		buildCorridor(helper, 1, 2);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		helper.assertTrue(reachesFarSide(helper, spider), Component.literal("The spider without a rider does not fit an opening that is 2 high"));
+		helper.succeed();
+	}
 }
