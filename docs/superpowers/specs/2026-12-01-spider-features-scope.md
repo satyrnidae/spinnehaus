@@ -1,6 +1,6 @@
 # Spider features: scope
 
-Status: scope only. No design approved. No code written.
+Status: feature 1 (deep cave spiders) is implemented. Features 2 to 4 are scope only.
 
 ## Intent
 
@@ -26,6 +26,11 @@ A client without the mod must still see a valid game.
 - The house is stored as vanilla brain memory, as for allays and villagers. It is not a custom list.
 
 ## 1. Deep cave spiders
+
+Status: implemented. Code: `spawn/DeepSpiderCurve`, `spawn/DeepSpiders`, `mixin/NaturalSpawnerMixin`,
+`SpidersConfig.deepCaveSpiders`. The mixin swaps the mob that `NaturalSpawner.spawnCategoryForPosition` creates.
+Tests: `DeepSpiderCurveTest` (8 unit tests) and 4 game tests. No test drives the real spawner, so the mixin effect
+is checked by the rule tests and by the mixin applying at game start.
 
 Goal: a natural spider spawn below a depth has a chance to become a cave spider.
 The chance grows with depth.

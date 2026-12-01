@@ -6,11 +6,37 @@ import com.google.gson.GsonBuilder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class SpidersConfig {
 	/** If true, a spider does not cling to walls where rain falls. */
 	public static boolean preventClimbingInRain = true;
+
+	/** The options of the deep cave spider spawn rule. */
+	public static final class DeepCaveSpiders {
+		/** If true, a natural spider spawn can become a cave spider. */
+		public boolean enabled = true;
+		/** The lowest Y at which the rule applies. */
+		public int minY = -64;
+		/** The highest Y at which the rule applies. */
+		public int maxY = -8;
+		/** If true, a spawn below minY uses the full chance. */
+		public boolean allowBelowMinY = false;
+		/** The curve name: CONSTANT, LINEAR, HYPERBOLIC or LOGARITHMIC. */
+		public String curve = "LINEAR";
+		/** The chance at the deepest point, for each difficulty. */
+		public double easyChance = 0.05;
+		public double normalChance = 0.1;
+		public double hardChance = 0.5;
+		/** The dimensions where the rule applies. */
+		public List<String> dimensions = List.of("minecraft:overworld");
+		/** The biomes where the rule applies. An empty list means all biomes. */
+		public List<String> biomes = List.of();
+	}
+
+	/** The options of the deep cave spider spawn rule. */
+	public static DeepCaveSpiders deepCaveSpiders = new DeepCaveSpiders();
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -19,6 +45,7 @@ public final class SpidersConfig {
 
 	private static final class Data {
 		boolean preventClimbingInRain = true;
+		DeepCaveSpiders deepCaveSpiders = new DeepCaveSpiders();
 	}
 
 	public static void load() {

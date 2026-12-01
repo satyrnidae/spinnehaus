@@ -1,0 +1,56 @@
+// Deep cave spider spawn rule. A natural spider spawn can become a cave spider. The chance grows with depth.
+// Spawner spawns, jockeys and commands do not pass through this rule.
+package dev.satyrn.spiders.spawn;
+
+import dev.satyrn.spiders.SpidersConfig;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Mob;
+
+public final class DeepSpiders {
+	private DeepSpiders() {
+	}
+
+	/** Returns the chance that a spider spawn at a height in a level becomes a cave spider. */
+	public static double chance(ServerLevel level, double y, String biome) {
+		SpidersConfig.DeepCaveSpiders options = SpidersConfig.deepCaveSpiders;
+		if (!options.enabled || !options.dimensions.contains(level.dimension().identifier().toString())
+			|| !options.biomes.isEmpty() && !options.biomes.contains(biome)) {
+			return 0.0;
+		}
+		Difficulty difficulty = level.getDifficulty();
+		double base = switch (difficulty) {
+			case PEACEFUL -> 0.0;
+			case EASY -> options.easyChance;
+			case NORMAL -> options.normalChance;
+			case HARD -> options.hardChance;
+		};
+		return DeepSpiderCurve.chance(base, y, options.minY, options.maxY, DeepSpiderCurve.parse(options.curve),
+			options.allowBelowMinY);
+	}
+
+	/**
+	 * Returns the mob for a natural spawn. If the mob is a spider and the roll passes, the result is a new cave spider
+	 * at the same place with the same rotation. Otherwise the result is the mob.
+	 */
+	public static Mob maybeReplace(ServerLevel level, Mob mob, RandomSource random) {
+		if (mob.getType() != EntityTypes.SPIDER) {
+			return mob;
+		}
+		String biome = level.getBiome(mob.blockPosition()).unwrapKey().map(key -> key.identifier().toString()).orElse("");
+		double chance = chance(level, mob.getY(), biome);
+		if (chance <= 0.0 || random.nextDouble() >= chance) {
+			return mob;
+		}
+		Mob replacement = EntityTypes.CAVE_SPIDER.create(level, EntitySpawnReason.NATURAL);
+		if (replacement == null) {
+			return mob;
+		}
+		replacement.snapTo(mob.getX(), mob.getY(), mob.getZ(), mob.getYRot(), mob.getXRot());
+		mob.discard();
+		return replacement;
+	}
+}

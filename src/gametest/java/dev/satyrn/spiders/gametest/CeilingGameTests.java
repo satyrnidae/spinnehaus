@@ -14,6 +14,8 @@ import dev.satyrn.spiders.path.SurfaceNode;
 import net.minecraft.world.level.pathfinder.Path;
 import dev.satyrn.spiders.net.NameRewrite;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import dev.satyrn.spiders.SpidersConfig;
+import dev.satyrn.spiders.spawn.DeepSpiders;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -891,6 +893,69 @@ public class CeilingGameTests {
 				helper.succeed();
 			}
 		});
+	}
+
+	/** Runs a deep cave spider check with a rule that spans the test height and always passes the roll. */
+	private static net.minecraft.world.entity.Mob deepRule(GameTestHelper helper, net.minecraft.world.entity.Mob mob,
+		boolean enabled, int maxYOffset) {
+		SpidersConfig.DeepCaveSpiders saved = SpidersConfig.deepCaveSpiders;
+		try {
+			SpidersConfig.DeepCaveSpiders rule = new SpidersConfig.DeepCaveSpiders();
+			int y = helper.absolutePos(BlockPos.ZERO).getY();
+			rule.enabled = enabled;
+			rule.curve = "CONSTANT";
+			rule.minY = y - 100;
+			rule.maxY = y + maxYOffset;
+			rule.easyChance = 1.0;
+			rule.normalChance = 1.0;
+			rule.hardChance = 1.0;
+			rule.dimensions = java.util.List.of("minecraft:overworld");
+			SpidersConfig.deepCaveSpiders = rule;
+			return DeepSpiders.maybeReplace(helper.getLevel(), mob, net.minecraft.util.RandomSource.create(1L));
+		} finally {
+			SpidersConfig.deepCaveSpiders = saved;
+		}
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void deepSpiderBecomesCaveSpider(GameTestHelper helper) {
+		Spider spider = helper.spawn(EntityTypes.SPIDER, new Vec3(2.5, 0, 2.5));
+		net.minecraft.world.entity.Mob result = deepRule(helper, spider, true, 10);
+		helper.assertTrue(result.getType() == EntityTypes.CAVE_SPIDER, Component.literal("The spider did not change"));
+		helper.assertTrue(spider.isRemoved(), Component.literal("The old spider is still there"));
+		helper.assertTrue(result.position().distanceTo(new Vec3(helper.absolutePos(new BlockPos(2, 0, 2)).getX() + 0.5,
+			helper.absolutePos(BlockPos.ZERO).getY(), helper.absolutePos(new BlockPos(2, 0, 2)).getZ() + 0.5)) < 0.01,
+			Component.literal("The cave spider is not at the same place"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void shallowSpiderStaysSpider(GameTestHelper helper) {
+		Spider spider = helper.spawn(EntityTypes.SPIDER, new Vec3(2.5, 0, 2.5));
+		// The rule ends 5 blocks below the spider.
+		net.minecraft.world.entity.Mob result = deepRule(helper, spider, true, -5);
+		helper.assertTrue(result == spider && !spider.isRemoved(), Component.literal("The spider changed above the rule"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void disabledRuleKeepsSpider(GameTestHelper helper) {
+		Spider spider = helper.spawn(EntityTypes.SPIDER, new Vec3(2.5, 0, 2.5));
+		net.minecraft.world.entity.Mob result = deepRule(helper, spider, false, 10);
+		helper.assertTrue(result == spider && !spider.isRemoved(), Component.literal("The spider changed with the rule off"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void caveSpiderStaysCaveSpider(GameTestHelper helper) {
+		net.minecraft.world.entity.Mob cave = helper.spawn(EntityTypes.CAVE_SPIDER, new Vec3(2.5, 0, 2.5));
+		net.minecraft.world.entity.Mob result = deepRule(helper, cave, true, 10);
+		helper.assertTrue(result == cave && !cave.isRemoved(), Component.literal("The cave spider was replaced"));
+		helper.succeed();
 	}
 
 	@SuppressWarnings("unused")
