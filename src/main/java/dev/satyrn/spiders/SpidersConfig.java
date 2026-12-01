@@ -38,6 +38,29 @@ public final class SpidersConfig {
 	/** The options of the deep cave spider spawn rule. */
 	public static DeepCaveSpiders deepCaveSpiders = new DeepCaveSpiders();
 
+	/** The options of the web throw. */
+	public static final class WebThrow {
+		/** If true, a spider may throw a web. */
+		public boolean enabled = true;
+		/** The largest distance of a throw, in blocks. */
+		public double range = 16.0;
+		/** A target at this distance or farther may draw a throw by chance, in blocks. */
+		public double farDistance = 8.0;
+		/** The chance of a throw in each tick while the target is far. */
+		public double farChance = 0.01;
+		/** The time in ticks between two throws of one spider. */
+		public int cooldownTicks = 100;
+		/** The time in ticks after which a thrown web decays. */
+		public int decayTicks = 300;
+		/** The duration in ticks of Weaving and Slowness, for each difficulty. */
+		public int easyEffectTicks = 60;
+		public int normalEffectTicks = 100;
+		public int hardEffectTicks = 160;
+	}
+
+	/** The options of the web throw. */
+	public static WebThrow webThrow = new WebThrow();
+
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
 	private SpidersConfig() {
@@ -46,6 +69,7 @@ public final class SpidersConfig {
 	private static final class Data {
 		boolean preventClimbingInRain = true;
 		DeepCaveSpiders deepCaveSpiders = new DeepCaveSpiders();
+		WebThrow webThrow = new WebThrow();
 	}
 
 	public static void load() {
@@ -55,6 +79,12 @@ public final class SpidersConfig {
 				Data data = GSON.fromJson(Files.readString(file), Data.class);
 				if (data != null) {
 					preventClimbingInRain = data.preventClimbingInRain;
+					if (data.deepCaveSpiders != null) {
+						deepCaveSpiders = data.deepCaveSpiders;
+					}
+					if (data.webThrow != null) {
+						webThrow = data.webThrow;
+					}
 				}
 			} else {
 				Data data = new Data();

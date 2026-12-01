@@ -94,6 +94,10 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 		if (newPath != null && !newPath.canReach() && newPath.getNodeCount() <= 1 && this.jumpNode == null
 			&& this.mob.getTarget() == target) {
 			// The mob is already at the closest node to the target. It cannot get closer, so it gives up the target.
+			// A spider throws a web at the target first.
+			if (target instanceof net.minecraft.world.entity.LivingEntity living) {
+				dev.satyrn.spiders.web.SpiderWebs.tryThrow(this.mob, living);
+			}
 			this.mob.setTarget(null);
 			this.fallbackTarget = null;
 			this.stop();

@@ -16,6 +16,9 @@ import dev.satyrn.spiders.net.NameRewrite;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.satyrn.spiders.SpidersConfig;
 import dev.satyrn.spiders.spawn.DeepSpiders;
+import dev.satyrn.spiders.web.SpiderWebs;
+import dev.satyrn.spiders.web.WebDecay;
+import dev.satyrn.spiders.web.WebThrowGoal;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -1218,5 +1221,170 @@ public class CeilingGameTests {
 		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
 		helper.assertTrue(reachesFarSide(helper, spider), Component.literal("The spider without a rider does not fit an opening that is 2 high"));
 		helper.succeed();
+	}
+
+	/** A flat floor 14 blocks long inside a closed box. */
+	private static void buildWebFloor(GameTestHelper helper) {
+		isolate(helper, 0, 1, 13, 3);
+		floor(helper, 0, 13, 1, 3, -1);
+	}
+
+	private static boolean hasWeb(GameTestHelper helper, int x0, int y0, int z0, int x1, int y1, int z1) {
+		for (int x = x0; x <= x1; x++) {
+			for (int y = y0; y <= y1; y++) {
+				for (int z = z0; z <= z1; z++) {
+					if (helper.getBlockState(new BlockPos(x, y, z)).is(Blocks.COBWEB)) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	private static net.minecraft.world.entity.animal.pig.Pig webTarget(GameTestHelper helper, double x) {
+		net.minecraft.world.entity.animal.pig.Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(x, 0, 2.5));
+		pig.setNoAi(true);
+		return pig;
+	}
+
+	private static net.minecraft.world.phys.BlockHitResult floorHit(GameTestHelper helper, int x, int z) {
+		BlockPos floorPos = helper.absolutePos(new BlockPos(x, -1, z));
+		return new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(floorPos).add(0, 0.5, 0),
+			net.minecraft.core.Direction.UP, floorPos, false);
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 80, structure = ARENA)
+	public void spiderThrowsWebAtTarget(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		net.minecraft.world.entity.animal.pig.Pig pig = webTarget(helper, 8.5);
+		spider.setTarget(pig);
+		helper.assertTrue(SpiderWebs.tryThrow(spider, pig), Component.literal("The spider did not throw"));
+		helper.runAfterDelay(50, () -> {
+			helper.assertTrue(hasWeb(helper, 5, 0, 1, 13, 2, 3), Component.literal("No web near the target"));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void spiderWebThrowHasCooldown(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		net.minecraft.world.entity.animal.pig.Pig pig = webTarget(helper, 8.5);
+		helper.assertTrue(SpiderWebs.tryThrow(spider, pig), Component.literal("The first throw failed"));
+		helper.assertTrue(!SpiderWebs.tryThrow(spider, pig), Component.literal("The second throw had no cooldown"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void webLandsInCellAboveFloor(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		SpiderWebs.land(helper.getLevel(), spider, floorHit(helper, 8, 2));
+		helper.assertTrue(helper.getBlockState(new BlockPos(8, 0, 2)).is(Blocks.COBWEB), Component.literal("No web above the floor"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void webOnEntityGivesWeavingAndSlowness(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		net.minecraft.world.entity.animal.pig.Pig pig = webTarget(helper, 8.5);
+		SpiderWebs.land(helper.getLevel(), spider, new net.minecraft.world.phys.EntityHitResult(pig));
+		helper.assertTrue(pig.hasEffect(net.minecraft.world.effect.MobEffects.WEAVING), Component.literal("No weaving"));
+		helper.assertTrue(pig.hasEffect(net.minecraft.world.effect.MobEffects.SLOWNESS), Component.literal("No slowness"));
+		helper.assertTrue(hasWeb(helper, 8, 0, 2, 8, 0, 2), Component.literal("No web in the cell of the target"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20)
+	public void webEffectLastsLongerOnHigherDifficulty(GameTestHelper helper) {
+		int easy = SpiderWebs.effectTicks(net.minecraft.world.Difficulty.EASY);
+		int normal = SpiderWebs.effectTicks(net.minecraft.world.Difficulty.NORMAL);
+		int hard = SpiderWebs.effectTicks(net.minecraft.world.Difficulty.HARD);
+		helper.assertTrue(easy > 0 && easy < normal && normal < hard, Component.literal("Durations " + easy + ", " + normal + ", " + hard));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 100, structure = ARENA)
+	public void thrownWebDecays(GameTestHelper helper) {
+		buildWebFloor(helper);
+		BlockPos web = helper.absolutePos(new BlockPos(8, 0, 2));
+		helper.setBlock(new BlockPos(8, 0, 2), Blocks.COBWEB);
+		WebDecay.get(helper.getLevel()).add(web, helper.getLevel().getGameTime() + 10);
+		helper.assertTrue(hasWeb(helper, 8, 0, 2, 8, 0, 2), Component.literal("No web placed"));
+		helper.runAfterDelay(60, () -> {
+			helper.assertTrue(!hasWeb(helper, 8, 0, 2, 8, 0, 2), Component.literal("The web did not decay"));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void caveSpiderNeverThrowsWeb(GameTestHelper helper) {
+		buildWebFloor(helper);
+		net.minecraft.world.entity.monster.spider.CaveSpider spider = helper.spawn(EntityTypes.CAVE_SPIDER, new Vec3(1.5, 0, 2.5));
+		helper.assertTrue(!SpiderWebs.tryThrow(spider, webTarget(helper, 8.5)), Component.literal("A cave spider threw a web"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void spiderWithRiderNeverThrowsWeb(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		net.minecraft.world.entity.monster.skeleton.Skeleton rider = helper.spawn(EntityTypes.SKELETON, new Vec3(1.5, 0, 2.5));
+		rider.setNoAi(true);
+		rider.startRiding(spider, true, false);
+		helper.assertTrue(!SpiderWebs.tryThrow(spider, webTarget(helper, 8.5)), Component.literal("A spider with a rider threw a web"));
+		helper.succeed();
+	}
+
+	private static boolean snowballNear(Spider spider) {
+		return !spider.level().getEntitiesOfClass(net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball.class,
+			spider.getBoundingBox().inflate(30.0)).isEmpty();
+	}
+
+	/** The spider cannot path to a mannequin across the gap. It throws a web before it drops the target. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 400, structure = ARENA)
+	public void spiderThrowsWebAtUnreachableTarget(GameTestHelper helper) {
+		buildFiveBlockGap(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		net.minecraft.world.entity.LivingEntity mannequin = helper.spawn(EntityTypes.MANNEQUIN, new Vec3(11.5, 0, 2.5));
+		spider.setTarget(mannequin);
+		boolean[] thrown = new boolean[1];
+		helper.onEachTick(() -> {
+			thrown[0] |= snowballNear(spider);
+			if (spider.getTarget() != null && spider.getNavigation().isDone()) {
+				spider.getNavigation().moveTo(spider.getTarget(), 1.0);
+			}
+			if (spider.getTarget() == null) {
+				helper.assertTrue(thrown[0] || snowballNear(spider), Component.literal("The spider dropped the target and threw no web"));
+				helper.succeed();
+			}
+		});
+	}
+
+	/** A far target that the spider can reach. The goal throws with the chance of each tick. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 100, structure = ARENA)
+	public void spiderThrowsWebAtFarTarget(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		((MobAccessor) spider).spiders$goalSelector().addGoal(3, new WebThrowGoal(spider, () -> 1.0));
+		spider.setTarget(webTarget(helper, 12.5));
+		helper.onEachTick(() -> {
+			if (snowballNear(spider)) {
+				helper.succeed();
+			}
+		});
 	}
 }

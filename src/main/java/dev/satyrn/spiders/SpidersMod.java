@@ -14,6 +14,8 @@ public class SpidersMod implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		SpidersConfig.load();
+		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_LEVEL_TICK.register(
+			level -> dev.satyrn.spiders.web.WebDecay.get(level).tick(level));
 		PayloadTypeRegistry.clientboundPlay().register(ClimbStatePayload.TYPE, ClimbStatePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PathDebugPayload.TYPE, PathDebugPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(PathDebugRequest.TYPE, PathDebugRequest.CODEC);

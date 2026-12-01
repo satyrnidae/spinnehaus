@@ -11,6 +11,7 @@ import dev.satyrn.spiders.path.SurfaceNavigation;
 import dev.satyrn.spiders.SpidersConfig;
 import dev.satyrn.spiders.climb.ClimbRules;
 import dev.satyrn.spiders.control.BetterLeapAtTargetGoal;
+import dev.satyrn.spiders.web.WebThrowGoal;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -90,6 +91,7 @@ public abstract class SpiderMixin implements Climber {
 				access.spiders$goalSelector().addGoal(wrapped.getPriority(), new BetterLeapAtTargetGoal<>(spider, 0.4F));
 			}
 		}
+		access.spiders$goalSelector().addGoal(3, new WebThrowGoal(spider));
 		for (WrappedGoal wrapped : access.spiders$targetSelector().getAvailableGoals()) {
 			if (wrapped.getGoal() instanceof TargetGoal target) {
 				target.setUnseenMemoryTicks(200);

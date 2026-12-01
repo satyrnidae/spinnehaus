@@ -1,6 +1,6 @@
 # Spider features: scope
 
-Status: features 1 (deep cave spiders) and 2 (scale support) are implemented. Features 3 and 4 are scope only.
+Status: features 1 to 3 (deep cave spiders, scale support, web throw) are implemented. Feature 4 is scope only.
 
 ## Intent
 
@@ -73,6 +73,13 @@ Open: the jump arc check (`JumpModel.arcFree`) still uses a fixed body height of
 jump through an arc that is too low for it.
 
 ## 3. Web throw
+
+Status: implemented. Code: `web/SpiderWebs`, `web/WebDecay`, `web/WebThrowGoal`, `mixin/SnowballMixin`,
+`SpidersConfig.webThrow`. Tests: 10 game tests and 2 codec unit tests.
+Notes: a mixin on `Snowball.onHit` places the web, so a projectile with a cobweb item keeps working after a reload.
+`WebDecay` is saved data of the level, not one entity per web. Both triggers share a cooldown in `ClimbState.nextWebTick`.
+In vanilla, Weaving makes a web less sticky, so Weaving and Slowness I together give a mild slow-down.
+Game tests run in parallel and share `SpidersConfig`, so a test must not change a config field.
 
 Goal: a spider throws a cobweb snowball. A web appears where it lands.
 

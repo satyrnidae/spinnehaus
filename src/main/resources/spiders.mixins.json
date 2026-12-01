@@ -11,6 +11,7 @@
 		"MobMixin",
 		"NaturalSpawnerMixin",
 		"ServerCommonPacketListenerImplMixin",
+		"SnowballMixin",
 		"SpiderMixin"
 	],
 	"injectors": { "defaultRequire": 1 }

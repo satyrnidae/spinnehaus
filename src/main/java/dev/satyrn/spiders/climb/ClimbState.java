@@ -54,6 +54,8 @@ public final class ClimbState {
 	/** The jump pose, 0 to 1. At 1 the front of the mob is tilted up by the jump pitch. */
 	public float jumpPose;
 	public float sentJumpPose;
+	/** The mob tick count before which the mob throws no web. */
+	public int nextWebTick;
 
 	/** True if the spider hangs on a ceiling. A vanilla client then draws it upside down. */
 	public boolean isOnCeiling() {
