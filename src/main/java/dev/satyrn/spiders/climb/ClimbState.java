@@ -1,0 +1,86 @@
+// Mutable climb state of one spider. Server logic reads and writes it.
+// Ported from the fields of ClimberEntityMixin in Spiders 2.0 by TheCyberBrick (LGPL 2.1).
+package dev.satyrn.spiders.climb;
+
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
+
+public final class ClimbState {
+	public static final Vec3 UP = new Vec3(0, 1, 0);
+	public static final int MAX_ATTACHED_TICKS = 5;
+
+	public double prevAttachmentOffsetX;
+	public double prevAttachmentOffsetY;
+	public double prevAttachmentOffsetZ;
+	public double attachmentOffsetX;
+	public double attachmentOffsetY;
+	public double attachmentOffsetZ;
+
+	public Vec3 attachmentNormal = UP;
+	public Vec3 prevAttachmentNormal = UP;
+
+	public double lastAttachmentOffsetX;
+	public double lastAttachmentOffsetY;
+	public double lastAttachmentOffsetZ;
+	public Vec3 lastAttachmentOrientationNormal = UP;
+
+	public int attachedTicks = MAX_ATTACHED_TICKS;
+
+	public Vec3 attachedSides = Vec3.ZERO;
+	public Vec3 prevAttachedSides = Vec3.ZERO;
+
+	public boolean climbingDisabled;
+	public float collisionsInclusionRange = 2.0f;
+	public float collisionsSmoothingRange = 1.25f;
+
+	public Orientation orientation = Orientation.fromNormal(UP);
+	public Direction groundSide = Direction.DOWN;
+	public Vec3 groundDirection = new Vec3(0, -1, 0);
+
+	public Vec3 jumpDirection;
+
+	public Vec3 preMovePosition;
+	public double preMoveY;
+
+	/** The ceiling state that the vanilla clients know. */
+	public boolean sentCeiling;
+
+	/** The state that clients with the mod know. */
+	public Vec3 sentNormal = Vec3.ZERO;
+	public double sentOffsetX;
+	public double sentOffsetY;
+	public double sentOffsetZ;
+	public float sentBodyYaw;
+	/** The jump pose, 0 to 1. At 1 the front of the mob is tilted up by the jump pitch. */
+	public float jumpPose;
+	public float sentJumpPose;
+
+	/** True if the spider hangs on a ceiling. A vanilla client then draws it upside down. */
+	public boolean isOnCeiling() {
+		return this.attachmentNormal.y < -0.5;
+	}
+
+	public Vec3 normalAt(float partialTicks) {
+		return this.prevAttachmentNormal.add(this.attachmentNormal.subtract(this.prevAttachmentNormal).scale(partialTicks));
+	}
+
+	public float attachmentOffset(Direction.Axis axis, float partialTicks) {
+		double prev;
+		double cur;
+		switch (axis) {
+			case X -> {
+				prev = this.prevAttachmentOffsetX;
+				cur = this.attachmentOffsetX;
+			}
+			case Y -> {
+				prev = this.prevAttachmentOffsetY;
+				cur = this.attachmentOffsetY;
+			}
+			default -> {
+				prev = this.prevAttachmentOffsetZ;
+				cur = this.attachmentOffsetZ;
+			}
+		}
+		return (float) (prev + (cur - prev) * partialTicks);
+	}
+}

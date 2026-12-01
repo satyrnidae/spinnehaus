@@ -1,0 +1,152 @@
+# Spider features: scope
+
+Status: scope only. No design approved. No code written.
+
+## Intent
+
+Four features make spiders more dangerous and more alive. All four are server features.
+A client without the mod must still see a valid game.
+
+## Order
+
+1. Deep cave spiders (small, independent).
+2. Scale support in the path finder (shared with the jump landing checks).
+3. Web throw (ranged attack).
+4. Idle webs and the house.
+
+## Decisions made
+
+- Thrown webs decay on a timer, like Grasp of Uthiir.
+- House webs do not decay. A player must break them.
+- Cave spiders never use the web throw.
+- A spider with a rider never uses the web throw and never builds a house.
+- Spawner-spawned spiders are never replaced by the depth rule.
+- Mineshaft cave spiders never build a house.
+- A spider with a rider only paths through openings tall enough for the spider and the rider together.
+- The house is stored as vanilla brain memory, as for allays and villagers. It is not a custom list.
+
+## 1. Deep cave spiders
+
+Goal: a natural spider spawn below a depth has a chance to become a cave spider.
+The chance grows with depth.
+
+Reference: `D:\satyrnidae\minecraft\plugins\deep-cave-spiders` (`SpawnEntityListener`).
+
+Design:
+- Hook the natural spawn of `Spider` (not `CaveSpider`, not jockeys, not spawner spawns).
+- Replace the spawn when a roll passes. The roll uses the chance for the world difficulty, scaled by depth.
+- Depth curves: CONSTANT, LINEAR, HYPERBOLIC, LOGARITHMIC (same as the plugin).
+- Config keys in `config/spiders.json`: min Y, max Y, allow below min Y, curve, chance per difficulty,
+  biome list, dimension list.
+- A cave spider spawn from a spawner is never changed.
+
+Non-goals: the baby zombie jockey of the plugin (port later if wanted).
+
+Tests: game test with a forced spawn at a deep Y (becomes cave spider), at a high Y (stays spider),
+and a spawner spawn (stays). Unit test for the curves.
+
+## 2. Scale support
+
+Goal: a spider with a larger scale does not path through cells that are too narrow for it.
+
+Facts: the path finder uses 1-block cells. The default spider is 1.4 blocks wide and 0.9 high.
+A spider in a 1-block slot between two walls wedges and turns in place.
+
+Design:
+- Read the width and height from the mob dimensions (after the scale attribute).
+- A node is valid only if the cells that its hitbox covers are free. A 1-wide slot is invalid
+  for the default size. This also removes the slot case that the jump tests accept today.
+- The rule must keep the gate test, the tetromino route and the overhang route working.
+  An earlier filter that only looked at both sides of a wall node broke two game tests.
+  The new rule must use the real hitbox, and floor nodes need a separate rule.
+- The jump landing check uses the same clearance function.
+
+Jockeys: the clearance height is the spider height plus the height of the rider stack.
+A spider jockey (skeleton, 1.99 blocks) needs an opening about 2.9 blocks high. The path finder
+must not route a spider with a rider through a lower opening. The rider changes the hitbox, so the path
+must be computed again when a rider mounts or dismounts.
+Open: whether the rider also widens the check (the rider is narrower than the spider, so no).
+
+Open: how a large spider treats a corridor wider than 1 block but narrower than its width.
+
+Tests: path tests for the default size (slot refused, 2-wide corridor allowed) and for a scale of
+2.0 (2-wide corridor refused). Behavior test: no wedge in the slot scene.
+Path tests for a spider with a skeleton rider: a 2 block high opening is refused, a 3 block opening is allowed.
+Behavior test: the jockey spider goes around a low tunnel and the skeleton is not pushed off.
+
+## 3. Web throw
+
+Goal: a spider throws a cobweb snowball. A web appears where it lands.
+
+Reference: Grasp of Uthiir in `foxcraft-dungeon-loot-2` (`item/rare/grasp_of_uthiir/main.mcb`).
+
+Design:
+- The projectile is a vanilla `Snowball` with the cobweb as its item. A client without the mod
+  draws a normal snowball.
+- On hit: if the hit is an entity, web each replaceable cell of its hitbox (3x3 columns, up to 3 high).
+  Otherwise web the first replaceable cell of the 7-cell cross at the landing point.
+  Same as the datapack.
+- Each web block has a decay timer. The decay value is left to the builder (start from the datapack constant).
+  The timer data is saved with the chunk. It must survive a restart.
+- An entity hit gives Weaving and Slowness I. This includes a player.
+  The datapack uses a higher slowness level. The spider version uses Slowness I.
+- The game difficulty sets the duration of both effects. Hard is longer than normal, and normal is longer than easy.
+  Left to the builder: the durations for each difficulty. Start from the datapack decay time for normal.
+- Sound: the llama spit sound, played at the throw. The builder must check the sound event name in the 26.x source.
+- No throw for `CaveSpider`.
+- No throw while the spider has a rider.
+
+Triggers:
+- The spider cannot path to the target. The hook is the point where `SurfaceNavigation.moveTo(Entity)`
+  gives up the target. The throw happens before the target is dropped, if the target is in range and visible.
+- Far target with a chance per tick. Example: the target is on the ground and the spider is on a wall.
+  The distance threshold, the chance and the cooldown are left to the builder.
+
+Tests: game test that the projectile places a web at the landing and on an entity.
+Game test that a player hit by the projectile gets Weaving and Slowness I, with a longer duration on a higher difficulty. Game test that the web decays. Game test for the unreachable trigger (reuse the 5 block gap scene).
+Game test that a cave spider never throws. Game test that a spider with a rider never throws.
+
+## 4. Idle webs and the house
+
+Goal: a spider that rests in a corner sometimes builds a web. It returns to its webs when it has no target.
+
+Design:
+- The house is a memory of the vanilla brain system. A spider is a goal mob and has no brain today,
+  so the mod adds one:
+  - Register a `MemoryModuleType` with a codec for a list of positions (`spiders:house`).
+  - Build a `Brain` for the spider with that memory type. A mixin on `Spider` holds the brain,
+    ticks it in the server AI step, and saves and loads it with the entity data, as `Allay` and `Villager` do.
+  - Goals stay for movement and attack. The idle and return goals read and write the memory.
+    A later step may move them to brain behaviors and activities.
+- The web throw cooldown may also be a memory. Left to the builder.
+- Idle goal: when the spider has no target and its cell is a corner (2 or more adjacent solid sides),
+  it rolls a low chance per interval and places a cobweb in a free cell next to it.
+  The web is added to the house memory. House webs do not decay.
+- Return goal: with no target, the spider walks to the nearest house web. It rests there.
+- Expansion: while it rests at the house, new idle webs can add cells next to existing house cells.
+- House limits: a maximum number of cells, and a check that a house cell is still a cobweb.
+  A broken web leaves the memory.
+- A spider with a rider does not build. The idle goal and the return goal check for passengers.
+- Mineshaft cave spiders and spiders from spawners with the mineshaft marker do not build.
+  Left to the builder: how to detect a mineshaft spawn (spawn reason plus structure check).
+- The brain data is saved in the vanilla format. A client without the mod is not affected.
+  The code must be checked against the 26.x brain API before the design is final.
+
+Tests: game test that a spider in a corner builds a web with a forced roll.
+Game test that it returns to the house. Game test that a broken web leaves the memory.
+Game test that the house survives a save and a load. Game test that a spider with a rider builds no web.
+
+## Shared risks
+
+- Block placement by mobs needs a rule check (protected regions, mob griefing game rule).
+  The mob griefing rule should apply to idle webs. The thrown web is an attack, so it may ignore it.
+  Decision needed before the builder starts.
+- Decay timers for many webs cost ticks. Store them in a per-chunk structure, not one entity per web.
+- The jump tests use `chase(helper, spider)`. A new target drop or a new throw must not break them.
+
+## Left to the builder
+
+- All numeric values: chances, cooldowns, ranges, decay time, house size.
+- The exact scale clearance rule for floor nodes.
+- The brain API details (memory codec, mixin points) after a check of the 26.x source.
+- The mineshaft detection method.

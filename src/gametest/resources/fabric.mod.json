@@ -1,0 +1,22 @@
+{
+	"schemaVersion": 1,
+	"id": "spiders_test",
+	"version": "1.0.0",
+	"name": "Spiders Game Tests",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": [
+			"dev.satyrn.spiders.gametest.CeilingGameTests"
+		],
+		"fabric-client-gametest": [
+			"dev.satyrn.spiders.gametest.ClimbClientTest",
+			"dev.satyrn.spiders.gametest.PathPreviewClientTest",
+			"dev.satyrn.spiders.gametest.DiagonalClientTest",
+			"dev.satyrn.spiders.gametest.TerrainClientTest",
+			"dev.satyrn.spiders.gametest.JumpClientTest"
+		]
+	},
+	"depends": {
+		"spiders": "*"
+	}
+}

@@ -1,0 +1,19 @@
+{
+	"schemaVersion": 1,
+	"id": "spiders",
+	"version": "${version}",
+	"name": "Spiders Fabric",
+	"description": "Spiders climb walls and ceilings. Based on Spiders 2.0 by TheCyberBrick.",
+	"authors": [],
+	"license": "LGPL-2.1-or-later",
+	"environment": "*",
+	"entrypoints": {
+		"main": [ "dev.satyrn.spiders.SpidersMod" ],
+		"client": [ "dev.satyrn.spiders.client.SpidersClient" ]
+	},
+	"mixins": [
+		"spiders.mixins.json",
+		{ "config": "spiders.client.mixins.json", "environment": "client" }
+	],
+	"depends": { "fabricloader": ">=0.20.1", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*" }
+}

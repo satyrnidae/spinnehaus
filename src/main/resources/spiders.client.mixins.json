@@ -1,0 +1,11 @@
+{
+	"required": true,
+	"package": "dev.satyrn.spiders.mixin.client",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"DebugRendererMixin",
+		"LivingEntityRenderStateMixin",
+		"LivingEntityRendererMixin"
+	],
+	"injectors": { "defaultRequire": 1 }
+}

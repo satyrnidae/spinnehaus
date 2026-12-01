@@ -1,0 +1,339 @@
+// A* path finder for climbers. A state is a free cell plus the side of the solid block that the climber clings to.
+package dev.satyrn.spiders.path;
+
+import dev.satyrn.spiders.Climber;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.BinaryHeap;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.pathfinder.PathFinder;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.level.PathNavigationRegion;
+import org.jspecify.annotations.Nullable;
+
+public class SurfacePathFinder extends PathFinder {
+	private static final Direction[] DIRECTIONS = Direction.values();
+
+	/** Extra cost of a swim node, so that the climber prefers dry cells. */
+	private static final float SWIM_MALUS = 1.0F;
+	/** Extra cost of each block of a fall. */
+	private static final float DROP_MALUS = 0.1F;
+	/** A cell has up to 6 states, one for each side, so the node limit of a ground mob is too low. */
+	private static final int STATE_FACTOR = 4;
+
+	private int maxVisitedNodes;
+	private int maxFall = 3;
+	/** True if the mob has an attack target. Only a chasing mob uses jump moves. */
+	private boolean chasing;
+	/** False while the mob waits after a missed jump. */
+	private boolean allowJumps = true;
+	private net.minecraft.world.level.Level level;
+
+	private record Key(long pos, int side) {
+	}
+
+	/** Turns the jump moves on or off. The navigation turns them off for a time after a missed jump. */
+	public void setAllowJumps(boolean allowJumps) {
+		this.allowJumps = allowJumps;
+	}
+
+	public SurfacePathFinder(int maxVisitedNodes) {
+		super(new WalkNodeEvaluator(), maxVisitedNodes);
+		this.maxVisitedNodes = maxVisitedNodes;
+	}
+
+	@Override
+	public void setMaxVisitedNodes(int maxVisitedNodes) {
+		super.setMaxVisitedNodes(maxVisitedNodes);
+		this.maxVisitedNodes = maxVisitedNodes;
+	}
+
+	@Override
+	public @Nullable Path findPath(PathNavigationRegion level, Mob mob, Set<BlockPos> targets, float maxPathLength,
+		int reachRange, float maxVisitedNodesMultiplier) {
+		if (targets.isEmpty()) {
+			return null;
+		}
+		this.level = mob.level();
+		this.maxFall = Math.max(1, mob.getMaxFallDistance());
+		this.chasing = mob.getTarget() != null;
+		Direction startSide = mob instanceof Climber climber ? climber.spiders$state().groundSide : Direction.DOWN;
+		BlockPos startPos = mob.blockPosition();
+		startSide = this.findStartSide(level, startPos, startSide);
+
+		Map<Key, SurfaceNode> nodes = new HashMap<>();
+		BinaryHeap open = new BinaryHeap();
+		SurfaceNode.Kind startKind = isWater(level, startPos) ? SurfaceNode.Kind.SWIM : SurfaceNode.Kind.WALK;
+		SurfaceNode start = this.node(nodes, startPos.getX(), startPos.getY(), startPos.getZ(), startSide, startKind);
+		start.g = 0.0F;
+		start.h = this.bestH(start, targets);
+		start.f = start.h;
+		open.insert(start);
+
+		SurfaceNode best = start;
+		float bestH = start.h;
+		SurfaceNode reached = null;
+		BlockPos reachedTarget = null;
+		int limit = (int) (this.maxVisitedNodes * maxVisitedNodesMultiplier * STATE_FACTOR);
+		int count = 0;
+		while (!open.isEmpty() && ++count < limit) {
+			SurfaceNode current = (SurfaceNode) open.pop();
+			current.closed = true;
+			for (BlockPos target : targets) {
+				if (current.distanceManhattan(target) <= reachRange) {
+					reached = current;
+					reachedTarget = target;
+					break;
+				}
+			}
+			if (reached != null) {
+				break;
+			}
+			if (current.distanceTo(start) >= maxPathLength) {
+				continue;
+			}
+			for (SurfaceNode next : this.neighbors(level, nodes, current)) {
+				boolean turn = next.side != current.side && next.kind == SurfaceNode.Kind.WALK
+					&& current.kind == SurfaceNode.Kind.WALK;
+				float distance = current.distanceTo(next) + (turn ? 0.2F : 0.0F);
+				float score = current.g + distance + next.costMalus;
+				if (next.closed || next.inOpenSet() && score >= next.g) {
+					continue;
+				}
+				next.cameFrom = current;
+				next.g = score;
+				next.h = this.bestH(next, targets);
+				if (next.h < bestH) {
+					bestH = next.h;
+					best = next;
+				}
+				if (next.inOpenSet()) {
+					open.changeCost(next, next.g + next.h);
+				} else {
+					next.f = next.g + next.h;
+					open.insert(next);
+				}
+			}
+		}
+		SurfaceNode end = reached != null ? reached : best;
+		BlockPos target = reachedTarget != null ? reachedTarget : this.closest(targets, end);
+		List<Node> list = new ArrayList<>();
+		for (Node node = end; node != null; node = node.cameFrom) {
+			list.add(node);
+		}
+		Collections.reverse(list);
+		return new Path(list, target, reached != null);
+	}
+
+	private Direction findStartSide(BlockGetter level, BlockPos pos, Direction preferred) {
+		if (isSupported(level, pos, preferred)) {
+			return preferred;
+		}
+		for (Direction side : DIRECTIONS) {
+			if (isSupported(level, pos, side)) {
+				return side;
+			}
+		}
+		return preferred;
+	}
+
+	private SurfaceNode node(Map<Key, SurfaceNode> nodes, int x, int y, int z, Direction side) {
+		return this.node(nodes, x, y, z, side, SurfaceNode.Kind.WALK);
+	}
+
+	private SurfaceNode node(Map<Key, SurfaceNode> nodes, int x, int y, int z, Direction side, SurfaceNode.Kind kind) {
+		return nodes.computeIfAbsent(new Key(BlockPos.asLong(x, y, z), side.ordinal() + kind.ordinal() * 6), key -> {
+			SurfaceNode node = new SurfaceNode(x, y, z, side, kind);
+			node.costMalus = kind == SurfaceNode.Kind.SWIM ? SWIM_MALUS : 0.0F;
+			return node;
+		});
+	}
+
+	private List<SurfaceNode> neighbors(BlockGetter level, Map<Key, SurfaceNode> nodes, SurfaceNode current) {
+		List<SurfaceNode> result = new ArrayList<>(12);
+		BlockPos pos = new BlockPos(current.x, current.y, current.z);
+		if (current.kind == SurfaceNode.Kind.SWIM) {
+			this.swimNeighbors(level, nodes, pos, result);
+			return result;
+		}
+		Direction side = current.side;
+		for (Direction d : DIRECTIONS) {
+			if (d.getAxis() == side.getAxis()) {
+				continue;
+			}
+			BlockPos c = pos.relative(d);
+			if (isFree(level, c)) {
+				if (isSupported(level, c, side)) {
+					result.add(this.node(nodes, c.getX(), c.getY(), c.getZ(), side));
+				} else {
+					// Convex edge: turn around the block that the climber clings to.
+					BlockPos wrapped = c.relative(side);
+					if (isFree(level, wrapped) && isSupported(level, wrapped, d.getOpposite())) {
+						result.add(this.node(nodes, wrapped.getX(), wrapped.getY(), wrapped.getZ(), d.getOpposite()));
+					}
+					if (side == Direction.DOWN) {
+						this.addDrop(level, nodes, c, result);
+						if (this.chasing && this.allowJumps && current.kind == SurfaceNode.Kind.WALK) {
+							this.addJumps(level, nodes, pos, d, result);
+						}
+					}
+				}
+			} else if (isWater(level, c)) {
+				result.add(this.node(nodes, c.getX(), c.getY(), c.getZ(), Direction.DOWN, SurfaceNode.Kind.SWIM));
+			} else if (isSupported(level, pos, d)) {
+				// Concave edge: turn onto the block in front.
+				result.add(this.node(nodes, pos.getX(), pos.getY(), pos.getZ(), d));
+			}
+		}
+		this.addDiagonals(level, nodes, pos, side, result);
+		if (dev.satyrn.spiders.SpidersConfig.preventClimbingInRain) {
+			result.removeIf(n -> n.kind == SurfaceNode.Kind.WALK && n.side.getAxis() != Direction.Axis.Y
+				&& this.level.isRainingAt(n.asBlockPos()));
+		}
+		return result;
+	}
+
+	/** Adds the moves across the diagonal of the plane of the side. A move must not cut a corner. */
+	private void addDiagonals(BlockGetter level, Map<Key, SurfaceNode> nodes, BlockPos pos, Direction side,
+		List<SurfaceNode> result) {
+		for (Direction a : DIRECTIONS) {
+			if (a.getAxis() == side.getAxis()) {
+				continue;
+			}
+			for (Direction b : DIRECTIONS) {
+				if (b.getAxis() == side.getAxis() || b.getAxis() == a.getAxis() || b.ordinal() < a.ordinal()) {
+					continue;
+				}
+				BlockPos c = pos.relative(a).relative(b);
+				if (isFree(level, pos.relative(a)) && isFree(level, pos.relative(b)) && isFree(level, c)
+					&& isSupported(level, c, side)) {
+					result.add(this.node(nodes, c.getX(), c.getY(), c.getZ(), side));
+				}
+			}
+		}
+	}
+
+	/**
+	 * Adds the landings of jumps from a launch cell at the edge of a floor, in the direction of the edge. The gap is the
+	 * number of empty columns after the launch cell. A landing is a floor after the gap, or a cell with a wall after the
+	 * gap. The landing may be up to {@link JumpModel#MAX_DROP} blocks below the launch cell.
+	 */
+	private void addJumps(BlockGetter level, Map<Key, SurfaceNode> nodes, BlockPos launch, Direction d,
+		List<SurfaceNode> result) {
+		for (int drop = 0; drop <= JumpModel.MAX_DROP; drop++) {
+			for (int gap = 2; gap <= JumpModel.maxFaceGap(drop); gap++) {
+				BlockPos floor = launch.relative(d, gap + 1).below(drop);
+				if (gap <= JumpModel.maxGap(drop) && drop <= JumpModel.MAX_FLOOR_DROP && isFree(level, floor) && isSupported(level, floor, Direction.DOWN)
+					&& JumpModel.arcFree(level, launch, floor)) {
+					this.addJump(nodes, floor, Direction.DOWN, drop, result);
+				}
+				BlockPos wall = launch.relative(d, gap).below(drop);
+				if (isFree(level, wall) && !isSupported(level, wall, Direction.DOWN) && isSupported(level, wall, d)
+					&& JumpModel.arcFree(level, launch, wall)) {
+					this.addJump(nodes, wall, d, drop, result);
+				}
+			}
+		}
+	}
+
+	private void addJump(Map<Key, SurfaceNode> nodes, BlockPos landing, Direction side, int drop, List<SurfaceNode> result) {
+		SurfaceNode node = this.node(nodes, landing.getX(), landing.getY(), landing.getZ(), side, SurfaceNode.Kind.JUMP);
+		node.costMalus = JumpModel.JUMP_MALUS + DROP_MALUS * drop;
+		result.add(node);
+	}
+
+	/** Adds the node where a fall from the free cell ends, if the fall is short enough. */
+	private void addDrop(BlockGetter level, Map<Key, SurfaceNode> nodes, BlockPos edge, List<SurfaceNode> result) {
+		BlockPos cell = edge;
+		for (int fall = 1; fall <= this.maxFall; fall++) {
+			cell = cell.below();
+			if (!isFree(level, cell)) {
+				return;
+			}
+			if (isSupported(level, cell, Direction.DOWN)) {
+				SurfaceNode node = this.node(nodes, cell.getX(), cell.getY(), cell.getZ(), Direction.DOWN,
+					SurfaceNode.Kind.DROP);
+				node.costMalus = DROP_MALUS * fall;
+				result.add(node);
+				return;
+			}
+		}
+	}
+
+	/** Adds the moves of a climber in water. A move may leave the water onto any supported cell. */
+	private void swimNeighbors(BlockGetter level, Map<Key, SurfaceNode> nodes, BlockPos pos, List<SurfaceNode> result) {
+		for (Direction d : DIRECTIONS) {
+			BlockPos c = pos.relative(d);
+			if (isWater(level, c)) {
+				result.add(this.node(nodes, c.getX(), c.getY(), c.getZ(), Direction.DOWN, SurfaceNode.Kind.SWIM));
+			} else if (isFree(level, c)) {
+				for (Direction side : DIRECTIONS) {
+					if (isSupported(level, c, side)) {
+						result.add(this.node(nodes, c.getX(), c.getY(), c.getZ(), side));
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	/** Returns true if a climber fits into the cell. Open doors and gates have no collision, so they are free. */
+	static boolean isFree(BlockGetter level, BlockPos pos) {
+		BlockState state = level.getBlockState(pos);
+		return state.getCollisionShape(level, pos).isEmpty() && state.getFluidState().isEmpty();
+	}
+
+	/** Returns true if the cell holds water that the climber can swim in. */
+	static boolean isWater(BlockGetter level, BlockPos pos) {
+		BlockState state = level.getBlockState(pos);
+		return state.getCollisionShape(level, pos).isEmpty() && state.getFluidState().is(FluidTags.WATER);
+	}
+
+	/** Returns true if the cell has a block that the climber can cling to on the given side. */
+	static boolean isSupported(BlockGetter level, BlockPos pos, Direction side) {
+		BlockPos block = pos.relative(side);
+		BlockState state = level.getBlockState(block);
+		return state.isFaceSturdy(level, block, side.getOpposite())
+			&& dev.satyrn.spiders.climb.ClimbRules.SPIDER.canClimbOnBlock(state);
+	}
+
+	private float bestH(Node node, Set<BlockPos> targets) {
+		float best = Float.MAX_VALUE;
+		for (BlockPos target : targets) {
+			best = Math.min(best, distance(node, target));
+		}
+		return best;
+	}
+
+	/** Straight line distance. It never exceeds the cost of a path, so it keeps the search efficient. */
+	private static float distance(Node node, BlockPos target) {
+		float dx = node.x - target.getX();
+		float dy = node.y - target.getY();
+		float dz = node.z - target.getZ();
+		return (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+	}
+
+	private BlockPos closest(Set<BlockPos> targets, Node node) {
+		BlockPos best = null;
+		float bestDistance = Float.MAX_VALUE;
+		for (BlockPos target : targets) {
+			float distance = distance(node, target);
+			if (distance < bestDistance) {
+				bestDistance = distance;
+				best = target;
+			}
+		}
+		return best;
+	}
+}

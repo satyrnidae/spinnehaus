@@ -1,0 +1,1057 @@
+// Game tests for the climber port. They run a live spider and check the movement and the name rewrite.
+package dev.satyrn.spiders.gametest;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import dev.satyrn.spiders.Climber;
+import dev.satyrn.spiders.climb.ClimbState;
+import dev.satyrn.spiders.mixin.MobAccessor;
+import dev.satyrn.spiders.path.JumpModel;
+import dev.satyrn.spiders.path.SurfaceNavigation;
+import dev.satyrn.spiders.path.SurfaceNode;
+import net.minecraft.world.level.pathfinder.Path;
+import dev.satyrn.spiders.net.NameRewrite;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.syncher.SynchedEntityData.DataValue;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.monster.spider.Spider;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+
+public class CeilingGameTests {
+	/** A 24 x 20 x 24 empty structure for the tests that need more room than the default 8 x 8 x 8. */
+	private static final String ARENA = "spiders_test:arena";
+
+	private static String clientName(Packet<?> packet) {
+		if (!(packet instanceof ClientboundSetEntityDataPacket data)) {
+			return null;
+		}
+		for (DataValue<?> item : data.packedItems()) {
+			if (item.value() instanceof Optional<?> optional && optional.isPresent()
+				&& optional.get() instanceof Component component) {
+				return component.getString();
+			}
+		}
+		return null;
+	}
+
+	private static Spider idleSpider(GameTestHelper helper, double x, double y, double z) {
+		Spider spider = helper.spawn(EntityTypes.SPIDER, new Vec3(x, y, z));
+		MobAccessor mob = (MobAccessor) spider;
+		mob.spiders$goalSelector().removeAllGoals(goal -> true);
+		mob.spiders$targetSelector().removeAllGoals(goal -> true);
+		return spider;
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20)
+	public void ceilingSpiderGetsFlipName(GameTestHelper helper) {
+		Spider spider = helper.spawn(EntityTypes.SPIDER, new BlockPos(3, 1, 3));
+		spider.setCustomName(Component.literal("Alice"));
+		((Climber) spider).spiders$state().attachmentNormal = new Vec3(0, -1, 0);
+		Packet<?> out = NameRewrite.apply(NameRewrite.nameData(spider), id -> helper.getLevel().getEntity(id));
+		helper.assertTrue(NameRewrite.FLIP_NAME.equals(clientName(out)),
+			Component.literal("The client name is " + clientName(out)));
+		helper.assertTrue("Alice".equals(spider.getCustomName().getString()),
+			Component.literal("The server lost the real name"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20)
+	public void floorSpiderKeepsRealName(GameTestHelper helper) {
+		Spider spider = helper.spawn(EntityTypes.SPIDER, new BlockPos(3, 1, 3));
+		spider.setCustomName(Component.literal("Alice"));
+		Packet<?> out = NameRewrite.apply(NameRewrite.nameData(spider), id -> helper.getLevel().getEntity(id));
+		helper.assertTrue("Alice".equals(clientName(out)), Component.literal("The client name is " + clientName(out)));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20)
+	public void spiderHasReducedHitbox(GameTestHelper helper) {
+		Spider spider = helper.spawn(EntityTypes.SPIDER, new BlockPos(3, 1, 3));
+		double width = spider.getBoundingBox().getXsize();
+		double height = spider.getBoundingBox().getYsize();
+		helper.assertTrue(Math.abs(width - 0.95) < 0.01 && Math.abs(height - 0.85) < 0.01,
+			Component.literal("The hitbox is " + width + " x " + height));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 60)
+	public void spiderStaysOnFloor(GameTestHelper helper) {
+		for (int x = 0; x <= 6; x++) {
+			for (int z = 0; z <= 6; z++) {
+				helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+			}
+		}
+		Spider spider = idleSpider(helper, 3.5, 1, 3.5);
+		helper.runAfterDelay(30, () -> {
+			ClimbState state = ((Climber) spider).spiders$state();
+			double floorTop = helper.absolutePos(new BlockPos(3, 1, 3)).getY();
+			helper.assertTrue(Math.abs(spider.getY() - floorTop) < 0.1,
+				Component.literal("The spider y is " + spider.getY() + ", the floor top is " + floorTop));
+			helper.assertTrue(state.attachmentNormal.y > 0.9,
+				Component.literal("The normal is " + state.attachmentNormal));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 140, structure = ARENA)
+	public void spiderClimbsWall(GameTestHelper helper) {
+		for (int x = 0; x <= 12; x++) {
+			for (int z = 0; z <= 8; z++) {
+				helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+			}
+		}
+		for (int y = 1; y <= 9; y++) {
+			for (int z = 0; z <= 8; z++) {
+				helper.setBlock(new BlockPos(6, y, z), Blocks.STONE);
+			}
+		}
+		for (int x = 0; x <= 6; x++) {
+			for (int z = 0; z <= 8; z++) {
+				helper.setBlock(new BlockPos(x, 10, z), Blocks.STONE);
+			}
+		}
+		Spider spider = idleSpider(helper, 2.5, 1, 4.5);
+		double startY = spider.getY();
+		double[] maxY = { startY };
+		boolean[] sawWall = { false };
+		boolean[] sawCeiling = { false };
+		float[] maxWallAnimation = { 0.0F };
+		spider.setYRot(-90.0F);
+		helper.onEachTick(() -> {
+			((MoveControl<?>) spider.getMoveControl()).strafe(1.0F, 0.0F);
+			ClimbState state = ((Climber) spider).spiders$state();
+			maxY[0] = Math.max(maxY[0], spider.getY());
+			sawWall[0] |= state.attachmentNormal.x < -0.95;
+			sawCeiling[0] |= state.isOnCeiling();
+			if (state.attachmentNormal.x < -0.95 && spider.getDeltaMovement().y > 0.01) {
+				maxWallAnimation[0] = Math.max(maxWallAnimation[0], spider.walkAnimation.speed());
+			}
+		});
+		helper.runAfterDelay(100, () -> {
+			helper.assertTrue(maxY[0] > startY + 6.0, Component.literal("The highest y is " + maxY[0] + ", it started at " + startY));
+			helper.assertTrue(sawWall[0], Component.literal("The spider never had a wall normal"));
+			helper.assertTrue(sawCeiling[0], Component.literal("The spider never hung on a ceiling"));
+			helper.assertTrue(maxWallAnimation[0] > 0.1F,
+				Component.literal("The leg animation speed on the wall is " + maxWallAnimation[0]));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 200)
+	public void spiderStopsAnimatingWhenStoppedOnWall(GameTestHelper helper) {
+		for (int x = 0; x <= 12; x++) {
+			for (int z = 0; z <= 8; z++) {
+				helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+			}
+		}
+		for (int y = 1; y <= 20; y++) {
+			for (int z = 0; z <= 8; z++) {
+				helper.setBlock(new BlockPos(6, y, z), Blocks.STONE);
+			}
+		}
+		Spider spider = idleSpider(helper, 2.5, 1, 4.5);
+		spider.setYRot(-90.0F);
+		boolean[] stopped = { false };
+		helper.onEachTick(() -> {
+			ClimbState state = ((Climber) spider).spiders$state();
+			if (!stopped[0] && state.attachmentNormal.x < -0.95 && spider.getY() > helper.absolutePos(new BlockPos(0, 4, 0)).getY()) {
+				stopped[0] = true;
+				helper.runAfterDelay(40, () -> {
+					helper.assertTrue(state.attachmentNormal.x < -0.95, Component.literal("The spider left the wall"));
+					helper.assertTrue(spider.walkAnimation.speed() < 0.05F,
+						Component.literal("The leg animation speed is " + spider.walkAnimation.speed() + " after the stop"));
+					helper.succeed();
+				});
+			}
+			if (!stopped[0]) {
+				((MoveControl<?>) spider.getMoveControl()).strafe(1.0F, 0.0F);
+			}
+		});
+	}
+
+	/**
+	 * The overhang route, as cells that the spider occupies (x right, y up): floor from x=2 to x=5, wall W up from
+	 * y=0 to y=3 (the spider is on its west face), ceiling from x=5 to x=3 under a slab, then the spider turns around the
+	 * end of the slab and climbs the west face of the slab end and of a stack on the slab, from y=4 to y=7.
+	 * The gap from the floor to the slab end is 3 blocks, more than a spider can jump.
+	 */
+	static void buildOverhang(GameTestHelper helper) {
+		for (int x = 0; x <= 9; x++) {
+			for (int z = 0; z <= 4; z++) {
+				helper.setBlock(new BlockPos(x, -1, z), Blocks.STONE);
+			}
+			for (int y = 0; y <= 10; y++) {
+				helper.setBlock(new BlockPos(x, y, 0), Blocks.BARRIER);
+				helper.setBlock(new BlockPos(x, y, 4), Blocks.BARRIER);
+			}
+		}
+		for (int z = 1; z <= 3; z++) {
+			for (int y = 0; y <= 3; y++) {
+				helper.setBlock(new BlockPos(6, y, z), Blocks.STONE);
+			}
+			for (int x = 3; x <= 6; x++) {
+				helper.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
+			}
+			for (int y = 5; y <= 7; y++) {
+				helper.setBlock(new BlockPos(3, y, z), Blocks.STONE);
+			}
+		}
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 900, structure = ARENA)
+	public void spiderClimbsWallCeilingAndEndFace(GameTestHelper helper) {
+		// Floor, up the west face of W, left along the ceiling, around the end of the slab (a convex turn), and up.
+		buildOverhang(helper);
+		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
+		BlockPos target = helper.absolutePos(new BlockPos(2, 7, 2));
+		List<String> surfaces = new ArrayList<>();
+		helper.onEachTick(() -> {
+			String surface = surface(((Climber) spider).spiders$state().attachmentNormal);
+			if (surface != null && (surfaces.isEmpty() || !surfaces.get(surfaces.size() - 1).equals(surface))) {
+				surfaces.add(surface);
+			}
+			if (spider.getNavigation().isDone()) {
+				spider.getNavigation().moveTo(target.getX() + 0.5, target.getY(), target.getZ() + 0.5, 1.0);
+			}
+			if (spider.position().distanceTo(Vec3.atBottomCenterOf(target)) < 1.2) {
+				List<String> expected = List.of("floor", "wall facing -x", "ceiling", "wall facing -x");
+				helper.assertTrue(surfaces.equals(expected), Component.literal("The spider used the surfaces " + surfaces));
+				helper.succeed();
+			}
+		});
+	}
+
+	private static Path pathTo(GameTestHelper helper, Spider spider, BlockPos target) {
+		return spider.getNavigation().createPath(helper.absolutePos(target), 0);
+	}
+
+	private static boolean hasKind(Path path, SurfaceNode.Kind kind) {
+		for (int i = 0; i < path.getNodeCount(); i++) {
+			if (path.getNode(i) instanceof SurfaceNode node && node.kind == kind) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20)
+	public void pathUsesDiagonals(GameTestHelper helper) {
+		for (int x = 0; x <= 8; x++) {
+			for (int z = 0; z <= 8; z++) {
+				helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+			}
+		}
+		Spider spider = idleSpider(helper, 1.5, 1, 1.5);
+		Path path = pathTo(helper, spider, new BlockPos(6, 1, 6));
+		helper.assertTrue(path != null && path.canReach(), Component.literal("The path does not reach the target"));
+		// A path without diagonals needs 10 steps. A diagonal path needs 5.
+		helper.assertTrue(path.getNodeCount() <= 8, Component.literal("The path has " + path.getNodeCount() + " nodes"));
+		helper.succeed();
+	}
+
+	private static String describe(GameTestHelper helper, Path path) {
+		if (path == null) {
+			return "null";
+		}
+		BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+		StringBuilder text = new StringBuilder(path.getNodeCount() + " nodes:");
+		for (int i = 0; i < path.getNodeCount(); i++) {
+			net.minecraft.world.level.pathfinder.Node node = path.getNode(i);
+			text.append(" (").append(node.x - origin.getX()).append(',').append(node.y - origin.getY()).append(',')
+				.append(node.z - origin.getZ());
+			if (node instanceof SurfaceNode surface) {
+				text.append(' ').append(surface.side).append(' ').append(surface.kind);
+			}
+			text.append(')');
+		}
+		return text.toString();
+	}
+
+	/** Returns the first diagonal step that cuts a corner, or null. A diagonal step needs both side cells free. */
+	private static String findCornerCut(GameTestHelper helper, Path path) {
+		for (int i = 1; i < path.getNodeCount(); i++) {
+			net.minecraft.world.level.pathfinder.Node a = path.getNode(i - 1);
+			net.minecraft.world.level.pathfinder.Node b = path.getNode(i);
+			int dx = b.x - a.x;
+			int dy = b.y - a.y;
+			int dz = b.z - a.z;
+			int moved = (dx != 0 ? 1 : 0) + (dy != 0 ? 1 : 0) + (dz != 0 ? 1 : 0);
+			if (moved != 2 || Math.abs(dx) > 1 || Math.abs(dy) > 1 || Math.abs(dz) > 1) {
+				continue;
+			}
+			BlockPos from = new BlockPos(a.x, a.y, a.z);
+			// The two cells that share a face with the start cell and with the end cell.
+			List<BlockPos> sides = new ArrayList<>();
+			if (dx != 0) {
+				sides.add(from.offset(dx, 0, 0));
+			}
+			if (dy != 0) {
+				sides.add(from.offset(0, dy, 0));
+			}
+			if (dz != 0) {
+				sides.add(from.offset(0, 0, dz));
+			}
+			for (BlockPos side : sides) {
+				if (!helper.getLevel().getBlockState(side).getCollisionShape(helper.getLevel(), side).isEmpty()) {
+					return "Step " + i + " from " + from + " to " + b.asBlockPos() + " cuts the corner at " + side;
+				}
+			}
+		}
+		return null;
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 200)
+	public void spiderWalksDiagonallyToTarget(GameTestHelper helper) {
+		for (int x = 0; x <= 9; x++) {
+			for (int z = 0; z <= 9; z++) {
+				helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+			}
+		}
+		Spider spider = idleSpider(helper, 1.5, 1, 1.5);
+		BlockPos target = new BlockPos(7, 1, 7);
+		BlockPos absTarget = helper.absolutePos(target);
+		double startX = spider.getX();
+		double startZ = spider.getZ();
+		double[] maxOffLine = { 0.0 };
+		helper.onEachTick(() -> {
+			if (spider.getNavigation().isDone()) {
+				spider.getNavigation().moveTo(absTarget.getX() + 0.5, absTarget.getY(), absTarget.getZ() + 0.5, 1.0);
+			}
+			// Distance from the straight diagonal line. A diagonal path stays near it. A path with right angles does not.
+			double offLine = Math.abs((spider.getX() - startX) - (spider.getZ() - startZ)) / Math.sqrt(2.0);
+			maxOffLine[0] = Math.max(maxOffLine[0], offLine);
+			if (Math.abs(spider.getX() - (absTarget.getX() + 0.5)) < 0.8 && Math.abs(spider.getZ() - (absTarget.getZ() + 0.5)) < 0.8) {
+				helper.assertTrue(maxOffLine[0] < 1.3, Component.literal("The spider left the diagonal by " + maxOffLine[0]));
+				helper.succeed();
+			}
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathDoesNotCutCorners(GameTestHelper helper) {
+		// The arena is a strip along the z axis. Neighbor tests use the space beside it.
+		for (int x = 1; x <= 6; x++) {
+			for (int z = 0; z <= 12; z++) {
+				helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+			}
+		}
+		// Pairs of pillars at a diagonal. A diagonal step between a pair cuts a corner.
+		int[][] pillars = { { 2, 4 }, { 3, 5 }, { 4, 7 }, { 5, 8 }, { 2, 9 }, { 3, 10 }, { 5, 3 }, { 4, 2 } };
+		for (int[] p : pillars) {
+			for (int y = 1; y <= 4; y++) {
+				helper.setBlock(new BlockPos(p[0], y, p[1]), Blocks.GLASS);
+			}
+		}
+		// The path length limit of a position path is 8 blocks, so the spider starts in the middle.
+		Spider spider = idleSpider(helper, 3.5, 1, 6.5);
+		for (BlockPos target : new BlockPos[] { new BlockPos(6, 1, 10), new BlockPos(1, 1, 10), new BlockPos(6, 1, 2),
+			new BlockPos(1, 1, 2) }) {
+			Path path = pathTo(helper, spider, target);
+			helper.assertTrue(path != null && path.canReach(), Component.literal("No path to " + target + ": "
+				+ (path == null ? "null" : describe(helper, path))));
+			String cut = findCornerCut(helper, path);
+			helper.assertTrue(cut == null, Component.literal(String.valueOf(cut)));
+		}
+		helper.succeed();
+	}
+
+	/** Moves the spider through the waypoints in order and returns the normals that it clung to on the way. */
+	private static void followWaypoints(GameTestHelper helper, Spider spider, BlockPos[] waypoints,
+		java.util.Set<String> normals, Runnable onDone) {
+		int[] index = { 0 };
+		helper.onEachTick(() -> {
+			Vec3 n = ((Climber) spider).spiders$state().attachmentNormal;
+			normals.add(Math.round(n.x) + "," + Math.round(n.y) + "," + Math.round(n.z));
+			if (index[0] >= waypoints.length) {
+				return;
+			}
+			BlockPos wp = helper.absolutePos(waypoints[index[0]]);
+			Vec3 center = Vec3.atBottomCenterOf(wp);
+			if (spider.position().distanceTo(center.add(0, 0.4, 0)) < 1.3 && spider.getBoundingBox().inflate(0.6).contains(center.add(0, 0.4, 0))) {
+				index[0]++;
+				if (index[0] >= waypoints.length) {
+					onDone.run();
+					return;
+				}
+				wp = helper.absolutePos(waypoints[index[0]]);
+			}
+			if (spider.getNavigation().isDone()) {
+				spider.getNavigation().moveTo(wp.getX() + 0.5, wp.getY(), wp.getZ() + 0.5, 1.0);
+			}
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 600, structure = ARENA)
+	public void spiderCrossesHillside(GameTestHelper helper) {
+		// A hill with steps up and down, 5 blocks wide. The profile is the height of the top block of each column.
+		int[] profile = { 0, 0, 1, 1, 2, 3, 3, 4, 3, 2, 2, 1, 0, 0 };
+		for (int x = 0; x < profile.length; x++) {
+			for (int z = 0; z <= 4; z++) {
+				for (int y = 0; y <= profile[x]; y++) {
+					helper.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+				}
+			}
+		}
+		Spider spider = idleSpider(helper, 0.5, 1, 2.5);
+		java.util.Set<String> normals = new java.util.HashSet<>();
+		BlockPos[] waypoints = { new BlockPos(4, 3, 2), new BlockPos(7, 5, 2), new BlockPos(10, 3, 2), new BlockPos(13, 1, 2) };
+		followWaypoints(helper, spider, waypoints, normals, () -> {
+			double height = spider.getY() - helper.absolutePos(BlockPos.ZERO).getY();
+			// The hill top is 5 blocks high. The last waypoint is on the low ground, so the spider may still be falling.
+			helper.assertTrue(height < 3.0, Component.literal("The spider ended high at " + height));
+			helper.succeed();
+		});
+	}
+
+	/** Returns the surface that a normal belongs to, or null if the normal is between two surfaces. */
+	private static String surface(Vec3 normal) {
+		if (normal.y > 0.85) {
+			return "floor";
+		} else if (normal.y < -0.85) {
+			return "ceiling";
+		} else if (normal.x > 0.85) {
+			return "wall facing +x";
+		} else if (normal.x < -0.85) {
+			return "wall facing -x";
+		}
+		return null;
+	}
+
+	/**
+	 * The route of the tetromino test, as cells that the spider occupies (x right, y up):
+	 * floor from x=4 to x=2, wall W1 up from y=0 to y=3, ceiling from x=2 to x=4, wall W2 up from y=3 to y=6.
+	 * W2 has no blocks below y=3.
+	 */
+	static void buildTetromino(GameTestHelper helper) {
+		for (int x = 0; x <= 6; x++) {
+			for (int z = 0; z <= 4; z++) {
+				helper.setBlock(new BlockPos(x, -1, z), Blocks.STONE);
+			}
+			// Barrier walls along the lane. A spider cannot cling to a barrier, so it cannot leave by the barrier of the structure.
+			for (int y = 0; y <= 9; y++) {
+				helper.setBlock(new BlockPos(x, y, 0), Blocks.BARRIER);
+				helper.setBlock(new BlockPos(x, y, 4), Blocks.BARRIER);
+			}
+		}
+		for (int z = 1; z <= 3; z++) {
+			for (int y = 0; y <= 3; y++) {
+				helper.setBlock(new BlockPos(1, y, z), Blocks.STONE);
+			}
+			for (int x = 1; x <= 3; x++) {
+				helper.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
+			}
+			// W2 starts at the ceiling height. The gap below it is 3 blocks, more than a spider can jump.
+			for (int y = 3; y <= 8; y++) {
+				helper.setBlock(new BlockPos(5, y, z), Blocks.STONE);
+			}
+		}
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 900, structure = ARENA)
+	public void spiderClimbsFloorWallCeilingWall(GameTestHelper helper) {
+		// The spider starts on the floor, walks across it, climbs W1, crosses the ceiling, and climbs W2. It paths to
+		// the final target only. The surfaces must come in this order, and none may repeat.
+		buildTetromino(helper);
+		Spider spider = idleSpider(helper, 4.5, 0, 2.5);
+		BlockPos target = helper.absolutePos(new BlockPos(4, 6, 2));
+		List<String> surfaces = new ArrayList<>();
+		helper.onEachTick(() -> {
+			String surface = surface(((Climber) spider).spiders$state().attachmentNormal);
+			if (surface != null && (surfaces.isEmpty() || !surfaces.get(surfaces.size() - 1).equals(surface))) {
+				surfaces.add(surface);
+			}
+			if (spider.getNavigation().isDone()) {
+				spider.getNavigation().moveTo(target.getX() + 0.5, target.getY(), target.getZ() + 0.5, 1.0);
+			}
+			if (spider.position().distanceTo(Vec3.atBottomCenterOf(target)) < 1.2) {
+				List<String> expected = List.of("floor", "wall facing +x", "ceiling", "wall facing -x");
+				helper.assertTrue(surfaces.equals(expected), Component.literal("The spider used the surfaces " + surfaces));
+				helper.succeed();
+			}
+		});
+	}
+
+	/**
+	 * Replaces the blocks of a box with air. The gametest world has a solid floor below the structure, so a test with a
+	 * gap or a drop must clear it. The corners are relative to the structure origin.
+	 */
+	private static void clearBox(GameTestHelper helper, int x0, int y0, int z0, int x1, int y1, int z1) {
+		for (int x = x0; x <= x1; x++) {
+			for (int y = y0; y <= y1; y++) {
+				for (int z = z0; z <= z1; z++) {
+					helper.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+				}
+			}
+		}
+	}
+
+	/**
+	 * Clears a pit and closes it with a ring of barriers, so that a spider cannot walk out onto the world floor. The corners
+	 * are relative to the structure origin. The pit is 8 blocks deep. Its floor is barriers, which a spider cannot land on,
+	 * so the spider cannot drop into the pit. The ring is 1 block outside the box.
+	 */
+	private static void isolate(GameTestHelper helper, int x0, int z0, int x1, int z1) {
+		clearBox(helper, x0, -8, z0, x1, 8, z1);
+		for (int x = x0; x <= x1; x++) {
+			for (int z = z0; z <= z1; z++) {
+				helper.setBlock(new BlockPos(x, -9, z), Blocks.BARRIER);
+			}
+		}
+		for (int y = -9; y <= 8; y++) {
+			for (int x = x0 - 1; x <= x1 + 1; x++) {
+				helper.setBlock(new BlockPos(x, y, z0 - 1), Blocks.BARRIER);
+				helper.setBlock(new BlockPos(x, y, z1 + 1), Blocks.BARRIER);
+			}
+			for (int z = z0; z <= z1; z++) {
+				helper.setBlock(new BlockPos(x0 - 1, y, z), Blocks.BARRIER);
+				helper.setBlock(new BlockPos(x1 + 1, y, z), Blocks.BARRIER);
+			}
+		}
+	}
+
+	private static void floor(GameTestHelper helper, int x0, int x1, int z0, int z1, int y) {
+		for (int x = x0; x <= x1; x++) {
+			for (int z = z0; z <= z1; z++) {
+				helper.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+			}
+		}
+	}
+
+	/** Gives the spider an attack target away from the pit, so that the path finder may use jump moves. */
+	private static void chase(GameTestHelper helper, Spider spider) {
+		net.minecraft.world.entity.animal.pig.Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(16.5, 0, 16.5));
+		pig.setNoAi(true);
+		spider.setTarget(pig);
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathJumpsFlatGap(GameTestHelper helper) {
+		isolate(helper, 0, 1, 9, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		floor(helper, 6, 9, 1, 3, -1);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		Path path = pathTo(helper, spider, new BlockPos(8, 0, 2));
+		helper.assertTrue(path != null && path.canReach(), Component.literal("The path does not reach the far floor: " + describe(helper, path)));
+		helper.assertTrue(hasKind(path, SurfaceNode.Kind.JUMP), Component.literal("The path has no jump: " + describe(helper, path)));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathJumpsToWallFace(GameTestHelper helper) {
+		isolate(helper, 0, 1, 9, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		// The wall is 3 empty columns away and goes below the floor level. The target is on the wall, 2 blocks down.
+		for (int y = -8; y <= 3; y++) {
+			floor(helper, 7, 7, 1, 3, y);
+		}
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		Path path = pathTo(helper, spider, new BlockPos(6, -2, 2));
+		helper.assertTrue(path != null && path.canReach(), Component.literal("The path does not reach the wall: " + describe(helper, path)));
+		boolean wallJump = false;
+		for (int i = 0; i < path.getNodeCount(); i++) {
+			wallJump |= path.getNode(i) instanceof SurfaceNode n && n.kind == SurfaceNode.Kind.JUMP
+				&& n.side == net.minecraft.core.Direction.EAST;
+		}
+		helper.assertTrue(wallJump, Component.literal("The path has no jump to the wall face: " + describe(helper, path)));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathPrefersWalking(GameTestHelper helper) {
+		isolate(helper, 0, 0, 9, 4);
+		floor(helper, 0, 3, 0, 4, -1);
+		floor(helper, 6, 9, 0, 4, -1);
+		// A bridge along z=4 joins the two floors. The walk is shorter than a jump with its cost.
+		floor(helper, 4, 5, 4, 4, -1);
+		Spider spider = idleSpider(helper, 3.5, 0, 1.5);
+		chase(helper, spider);
+		Path path = pathTo(helper, spider, new BlockPos(6, 0, 1));
+		helper.assertTrue(path != null && path.canReach(), Component.literal("The path does not reach the far floor"));
+		helper.assertTrue(!hasKind(path, SurfaceNode.Kind.JUMP), Component.literal("The path jumps: " + describe(helper, path)));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathNoJumpOverWideGap(GameTestHelper helper) {
+		int gap = JumpModel.maxGap(0) + 2;
+		isolate(helper, 0, 1, 12, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		floor(helper, 4 + gap, 12, 1, 3, -1);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		Path path = pathTo(helper, spider, new BlockPos(12, 0, 2));
+		helper.assertTrue(path == null || !hasKind(path, SurfaceNode.Kind.JUMP),
+			Component.literal("The path jumps over a gap of " + gap + ": " + describe(helper, path)));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathNoJumpUnderLowCeiling(GameTestHelper helper) {
+		isolate(helper, 0, 1, 9, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		floor(helper, 6, 9, 1, 3, -1);
+		// A slab over the gap, 1 block above the floor. The arc of a jump would hit it.
+		floor(helper, 4, 5, 1, 3, 1);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		Path path = pathTo(helper, spider, new BlockPos(8, 0, 2));
+		helper.assertTrue(path == null || !hasKind(path, SurfaceNode.Kind.JUMP),
+			Component.literal("The path jumps under the slab: " + describe(helper, path)));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathNoJumpWithoutTarget(GameTestHelper helper) {
+		isolate(helper, 0, 1, 9, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		floor(helper, 6, 9, 1, 3, -1);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		Path path = pathTo(helper, spider, new BlockPos(8, 0, 2));
+		helper.assertTrue(path == null || !hasKind(path, SurfaceNode.Kind.JUMP),
+			Component.literal("The path jumps without a target: " + describe(helper, path)));
+		helper.succeed();
+	}
+
+	/** Sends the spider to a point again and again until the test ends. The spider has an attack target. */
+	private static void chaseTo(GameTestHelper helper, Spider spider, BlockPos goal) {
+		BlockPos abs = helper.absolutePos(goal);
+		helper.onEachTick(() -> {
+			if (spider.getNavigation().isDone()) {
+				spider.getNavigation().moveTo(abs.getX() + 0.5, abs.getY(), abs.getZ() + 0.5, 1.0);
+			}
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 300, structure = ARENA)
+	public void spiderJumpsFlatGap(GameTestHelper helper) {
+		isolate(helper, 0, 1, 9, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		floor(helper, 6, 9, 1, 3, -1);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		chaseTo(helper, spider, new BlockPos(8, 0, 2));
+		double floorY = helper.absolutePos(BlockPos.ZERO).getY();
+		helper.onEachTick(() -> {
+			helper.assertTrue(spider.getY() > floorY - 1.5, Component.literal("The spider fell into the gap"));
+			if (spider.getX() > helper.absolutePos(new BlockPos(6, 0, 0)).getX() + 0.2 && spider.onGround()) {
+				helper.assertTrue(((SurfaceNavigation<?>) spider.getNavigation()).jumpsStarted() >= 1,
+					Component.literal("The spider crossed without a path jump"));
+				helper.succeed();
+			}
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 300, structure = ARENA)
+	public void jumpSetsPoseAndPitch(GameTestHelper helper) {
+		isolate(helper, 0, 1, 9, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		floor(helper, 6, 9, 1, 3, -1);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		chaseTo(helper, spider, new BlockPos(8, 0, 2));
+		float[] maxPose = { 0.0F };
+		float[] minPitch = { 0.0F };
+		helper.onEachTick(() -> {
+			ClimbState state = ((Climber) spider).spiders$state();
+			maxPose[0] = Math.max(maxPose[0], state.jumpPose);
+			minPitch[0] = Math.min(minPitch[0], spider.getXRot());
+			// After the landing the pose returns to 0. The look at the target may leave a small pitch.
+			if (maxPose[0] >= 0.99F && spider.onGround() && state.jumpPose == 0.0F) {
+				helper.assertTrue(minPitch[0] <= -JumpModel.JUMP_PITCH + 1.0F, Component.literal("The pitch in the jump was " + minPitch[0]));
+				helper.assertTrue(Math.abs(spider.getXRot()) < 5.0F, Component.literal("The pitch after the jump is " + spider.getXRot()));
+				helper.succeed();
+			}
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 400, structure = ARENA)
+	public void spiderJumpsToWallAndClimbs(GameTestHelper helper) {
+		isolate(helper, 0, 1, 9, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		for (int y = -8; y <= 3; y++) {
+			floor(helper, 7, 7, 1, 3, y);
+		}
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		chaseTo(helper, spider, new BlockPos(6, 1, 2));
+		double floorY = helper.absolutePos(BlockPos.ZERO).getY();
+		helper.onEachTick(() -> {
+			helper.assertTrue(spider.getY() > floorY - 4.0, Component.literal("The spider fell into the pit"));
+			// The spider is on the wall column, at the height of the target. It can only get there by the jump.
+			if (spider.getX() > helper.absolutePos(new BlockPos(6, 0, 0)).getX() + 0.2 && spider.getY() > floorY + 0.5) {
+				helper.succeed();
+			}
+		});
+	}
+
+	/** A ledge that is too far to land on, but its vertical face is in reach. The spider lands on the face and climbs. */
+	private static void buildFarLedge(GameTestHelper helper) {
+		isolate(helper, 0, 1, 9, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		for (int y = -8; y <= -1; y++) {
+			floor(helper, 8, 9, 1, 3, y);
+		}
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathJumpsToFaceOfFarLedge(GameTestHelper helper) {
+		buildFarLedge(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		Path path = pathTo(helper, spider, new BlockPos(9, 0, 2));
+		helper.assertTrue(path != null && path.canReach(), Component.literal("The path does not reach the ledge: " + describe(helper, path)));
+		boolean faceJump = false;
+		boolean floorJump = false;
+		for (int i = 0; i < path.getNodeCount(); i++) {
+			if (path.getNode(i) instanceof SurfaceNode n && n.kind == SurfaceNode.Kind.JUMP) {
+				faceJump |= n.side == net.minecraft.core.Direction.EAST;
+				floorJump |= n.side == net.minecraft.core.Direction.DOWN;
+			}
+		}
+		helper.assertTrue(faceJump && !floorJump, Component.literal("The path does not jump to the face: " + describe(helper, path)));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 500, structure = ARENA)
+	public void spiderJumpsToFaceOfFarLedgeAndClimbs(GameTestHelper helper) {
+		buildFarLedge(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		chaseTo(helper, spider, new BlockPos(9, 0, 2));
+		double floorY = helper.absolutePos(BlockPos.ZERO).getY();
+		helper.onEachTick(() -> {
+			helper.assertTrue(spider.getY() > floorY - 4.0, Component.literal("The spider fell into the pit"));
+			if (spider.getX() > helper.absolutePos(new BlockPos(8, 0, 0)).getX() + 0.5 && spider.getY() > floorY - 0.3) {
+				helper.assertTrue(((SurfaceNavigation<?>) spider.getNavigation()).jumpsStarted() >= 1,
+					Component.literal("The spider crossed without a path jump"));
+				helper.succeed();
+			}
+		});
+	}
+
+	/** A wall with a stub 2 blocks before it. The target is in the 1 block slot between them. The stub is in the arc. */
+	private static void buildBetweenWalls(GameTestHelper helper) {
+		isolate(helper, 0, 1, 9, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		for (int y = -8; y <= 3; y++) {
+			floor(helper, 7, 7, 1, 3, y);
+		}
+		for (int y = -3; y <= 1; y++) {
+			floor(helper, 5, 5, 1, 3, y);
+		}
+	}
+
+	/** The arc to the face would meet the stub, so the path has no jump to the face. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathNoJumpToFaceBetweenWalls(GameTestHelper helper) {
+		buildBetweenWalls(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		Path path = pathTo(helper, spider, new BlockPos(6, -3, 2));
+		boolean faceJump = false;
+		for (int i = 0; path != null && i < path.getNodeCount(); i++) {
+			faceJump |= path.getNode(i) instanceof SurfaceNode n && n.kind == SurfaceNode.Kind.JUMP
+				&& n.side == net.minecraft.core.Direction.EAST;
+		}
+		helper.assertTrue(!faceJump, Component.literal("The path jumps to the face through the stub: " + describe(helper, path)));
+		helper.succeed();
+	}
+
+	/** The spider with a target in the slot never takes damage. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 300, structure = ARENA)
+	public void spiderStaysSafeBetweenWalls(GameTestHelper helper) {
+		buildBetweenWalls(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		chaseTo(helper, spider, new BlockPos(6, -3, 2));
+		float health = spider.getHealth();
+		helper.onEachTick(() -> helper.assertTrue(spider.getHealth() >= health, Component.literal("The spider took damage")));
+		helper.runAfterDelay(250, helper::succeed);
+	}
+
+	/**
+	 * The far platform has a wall below its edge, and an outcrop at the bottom of the wall that sticks out toward the
+	 * spider, 3 blocks below the floor of the spider. The face of the wall is too far to reach. The outcrop is in reach,
+	 * but a spider that lands on it falls too far and takes damage.
+	 */
+	private static void buildOutcropBelow(GameTestHelper helper) {
+		isolate(helper, 0, 1, 15, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		floor(helper, 12, 15, 1, 3, -1);
+		for (int y = -4; y <= -2; y++) {
+			floor(helper, 12, 12, 1, 3, y);
+		}
+		floor(helper, 7, 12, 1, 3, -4);
+		for (int y = -8; y <= -5; y++) {
+			floor(helper, 7, 7, 1, 3, y);
+		}
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathNoJumpOntoOutcropBelow(GameTestHelper helper) {
+		buildOutcropBelow(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		Path path = pathTo(helper, spider, new BlockPos(13, 0, 2));
+		helper.assertTrue(path == null || !hasKind(path, SurfaceNode.Kind.JUMP),
+			Component.literal("The path jumps onto the outcrop: " + describe(helper, path)));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 300, structure = ARENA)
+	public void spiderDoesNotLaunchOntoOutcropBelow(GameTestHelper helper) {
+		buildOutcropBelow(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		chaseTo(helper, spider, new BlockPos(13, 0, 2));
+		float health = spider.getHealth();
+		helper.onEachTick(() -> {
+			helper.assertTrue(((SurfaceNavigation<?>) spider.getNavigation()).jumpsStarted() == 0, Component.literal("The spider jumped"));
+			helper.assertTrue(spider.getHealth() >= health, Component.literal("The spider took damage"));
+		});
+		helper.runAfterDelay(250, helper::succeed);
+	}
+
+	/** Two level platforms, 5 empty columns apart, and no ledge face. The far platform has a mannequin. */
+	private static void buildFiveBlockGap(GameTestHelper helper) {
+		isolate(helper, 0, 1, 13, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		floor(helper, 9, 13, 1, 3, -1);
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void pathNoJumpOverFiveBlockGap(GameTestHelper helper) {
+		buildFiveBlockGap(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		Path path = pathTo(helper, spider, new BlockPos(11, 0, 2));
+		helper.assertTrue(path == null || !hasKind(path, SurfaceNode.Kind.JUMP),
+			Component.literal("The path jumps over 5 blocks: " + describe(helper, path)));
+		helper.succeed();
+	}
+
+	/** The spider tracks a mannequin on the far platform. It does not jump, and it drops the target. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 400, structure = ARENA)
+	public void spiderDropsUnreachableTargetAcrossGap(GameTestHelper helper) {
+		buildFiveBlockGap(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		net.minecraft.world.entity.LivingEntity mannequin = helper.spawn(EntityTypes.MANNEQUIN, new Vec3(11.5, 0, 2.5));
+		spider.setTarget(mannequin);
+		double floorY = helper.absolutePos(BlockPos.ZERO).getY();
+		float health = spider.getHealth();
+		helper.onEachTick(() -> {
+			// The attack goal of a spider paths to its target again and again, while it has one.
+			if (spider.getTarget() != null && spider.getNavigation().isDone()) {
+				spider.getNavigation().moveTo(spider.getTarget(), 1.0);
+			}
+			helper.assertTrue(((SurfaceNavigation<?>) spider.getNavigation()).jumpsStarted() == 0, Component.literal("The spider jumped"));
+			// The spider may cling to the end face of the platform, but it must not fall into the pit.
+			helper.assertTrue(spider.getY() > floorY - 2.5 && spider.getHealth() >= health, Component.literal("The spider fell"));
+			if (spider.getTarget() == null) {
+				helper.succeed();
+			}
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 800, structure = ARENA)
+	public void spiderRecoversFromMissedJump(GameTestHelper helper) {
+		isolate(helper, 0, 1, 9, 3);
+		// A is a block of stone. A spider that falls into the gap can climb its east face and jump again.
+		for (int y = -4; y <= -1; y++) {
+			floor(helper, 0, 3, 1, 3, y);
+		}
+		floor(helper, 4, 9, 1, 3, -5);
+		floor(helper, 6, 9, 1, 3, -1);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		chase(helper, spider);
+		chaseTo(helper, spider, new BlockPos(8, 0, 2));
+		SurfaceNavigation<?> navigation = (SurfaceNavigation<?>) spider.getNavigation();
+		boolean[] sabotaged = { false };
+		helper.onEachTick(() -> {
+			// The first jump loses its speed in the air, so the spider misses the landing.
+			if (!sabotaged[0] && navigation.jumpsStarted() == 1 && !spider.onGround() && spider.getDeltaMovement().x > 0.2) {
+				spider.setDeltaMovement(0.03, spider.getDeltaMovement().y, spider.getDeltaMovement().z);
+				sabotaged[0] = true;
+			}
+			if (sabotaged[0] && navigation.jumpsStarted() >= 2 && spider.getX() > helper.absolutePos(new BlockPos(6, 0, 0)).getX() + 0.2
+				&& spider.onGround()) {
+				helper.assertTrue(navigation.jumpsStarted() <= 3, Component.literal("The spider jumped " + navigation.jumpsStarted() + " times"));
+				helper.succeed();
+			}
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 120, structure = ARENA)
+	public void jumpReachMatchesModel(GameTestHelper helper) {
+		// A floor along the x axis, with nothing after the edge. The spider runs, jumps at the edge, and the test
+		// records how far it flew when it had fallen 0 to 3 blocks below the floor. The void is cleared below the edge.
+		clearBox(helper, 8, -9, 0, 23, -1, 4);
+		for (int x = 0; x <= 7; x++) {
+			for (int z = 1; z <= 3; z++) {
+				helper.setBlock(new BlockPos(x, -1, z), Blocks.STONE);
+			}
+		}
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		spider.setYRot(-90.0F);
+		double edge = helper.absolutePos(new BlockPos(8, 0, 0)).getX();
+		double floorY = helper.absolutePos(BlockPos.ZERO).getY();
+		double[] reach = { -1, -1, -1, -1 };
+		boolean[] jumped = { false };
+		helper.onEachTick(() -> {
+			if (!jumped[0]) {
+				((MoveControl<?>) spider.getMoveControl()).strafe(1.0F, 0.0F);
+			}
+			if (!jumped[0] && spider.getX() >= edge - 0.4 && spider.onGround()) {
+				// The launch of a path jump. The mob has no input in the air.
+				spider.setDeltaMovement(JumpModel.LEAP_SPEED, JumpModel.LEAP_VERTICAL, 0.0);
+				jumped[0] = true;
+			}
+			if (jumped[0]) {
+				for (int drop = 0; drop <= 3; drop++) {
+					// The spider has fallen below the floor level by the drop. The first time it passes the level counts.
+					if (reach[drop] < 0 && spider.getY() <= floorY - drop && spider.getX() > edge - 0.5) {
+						reach[drop] = spider.getX() - edge;
+					}
+				}
+			}
+			if (reach[3] >= 0) {
+								for (int drop = 0; drop <= 3; drop++) {
+					helper.assertTrue(JumpModel.maxGap(drop) <= Math.floor(reach[drop] - 1.5),
+						Component.literal("Drop " + drop + ": the model gap " + JumpModel.maxGap(drop) + " is more than the reach "
+							+ reach[drop]));
+				}
+				helper.assertTrue(JumpModel.maxGap(0) >= 2, Component.literal("The gap for drop 0 is below 2"));
+				helper.succeed();
+			}
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20)
+	public void pathDropsOffLedge(GameTestHelper helper) {
+		for (int x = 0; x <= 8; x++) {
+			for (int z = 0; z <= 6; z++) {
+				helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+			}
+		}
+		for (int x = 0; x <= 3; x++) {
+			for (int y = 1; y <= 3; y++) {
+				for (int z = 0; z <= 6; z++) {
+					helper.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+				}
+			}
+		}
+		Spider spider = idleSpider(helper, 1.5, 4, 1.5);
+		Path path = pathTo(helper, spider, new BlockPos(6, 1, 1));
+		helper.assertTrue(path != null && path.canReach(), Component.literal("The path does not reach the target"));
+		helper.assertTrue(hasKind(path, SurfaceNode.Kind.DROP), Component.literal("The path has no drop"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20)
+	public void pathSwimsAcrossWater(GameTestHelper helper) {
+		for (int x = 0; x <= 8; x++) {
+			for (int z = 0; z <= 8; z++) {
+				helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+			}
+		}
+		for (int x = 0; x <= 8; x++) {
+			for (int z = 3; z <= 5; z++) {
+				helper.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
+			}
+		}
+		Spider spider = idleSpider(helper, 4.5, 1, 1.5);
+		Path path = pathTo(helper, spider, new BlockPos(4, 1, 7));
+		helper.assertTrue(path != null && path.canReach(), Component.literal("The path does not reach the target"));
+		helper.assertTrue(hasKind(path, SurfaceNode.Kind.SWIM), Component.literal("The path has no swim node"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20)
+	public void pathPassesOpenGate(GameTestHelper helper) {
+		for (int x = 0; x <= 8; x++) {
+			for (int z = 0; z <= 8; z++) {
+				helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+			}
+		}
+		// A glass wall with one open fence gate. A spider cannot cling to glass, so the gate is the only way.
+		for (int x = 0; x <= 8; x++) {
+			for (int y = 1; y <= 30; y++) {
+				if (x != 4) {
+					helper.setBlock(new BlockPos(x, y, 4), Blocks.GLASS);
+				}
+			}
+		}
+		helper.setBlock(new BlockPos(4, 1, 4), Blocks.OAK_FENCE_GATE.defaultBlockState()
+			.setValue(net.minecraft.world.level.block.FenceGateBlock.OPEN, true));
+		Spider spider = idleSpider(helper, 4.5, 1, 1.5);
+		Path path = pathTo(helper, spider, new BlockPos(4, 1, 7));
+		helper.assertTrue(path != null && path.canReach(), Component.literal("The path does not reach the target"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 80)
+	public void spiderWalksOnFloor(GameTestHelper helper) {
+		for (int x = 0; x <= 12; x++) {
+			for (int z = 0; z <= 12; z++) {
+				helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+			}
+		}
+		Spider spider = idleSpider(helper, 2.5, 1, 6.5);
+		double startX = spider.getX();
+		spider.setYRot(-90.0F);
+		helper.onEachTick(() -> {
+			((MoveControl<?>) spider.getMoveControl()).strafe(1.0F, 0.0F);
+		});
+		helper.runAfterDelay(60, () -> {
+			helper.assertTrue(Math.abs(spider.getX() - startX) > 2.0,
+				Component.literal("The spider moved " + Math.abs(spider.getX() - startX) + " blocks"));
+			helper.succeed();
+		});
+	}
+}

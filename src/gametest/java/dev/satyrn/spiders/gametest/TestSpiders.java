@@ -1,0 +1,36 @@
+// Helper for the client game tests. It makes a summoned spider a plain spider that only the test controls.
+package dev.satyrn.spiders.gametest;
+
+import dev.satyrn.spiders.mixin.MobAccessor;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.spider.Spider;
+import net.minecraft.world.phys.AABB;
+
+final class TestSpiders {
+	private TestSpiders() {
+	}
+
+	/**
+	 * Removes the goals of each spider in the area and discards its riders. A summoned spider can get a skeleton
+	 * rider, which would control the path. The method also discards each other mob in the area, such as a natural spawn.
+	 */
+	static void strip(MinecraftServer server, AABB area) {
+		for (Mob mob : server.overworld().getEntitiesOfClass(Mob.class, area)) {
+			if (!(mob instanceof Spider spider)) {
+				if (mob.getVehicle() == null || !(mob.getVehicle() instanceof Spider)) {
+					mob.discard();
+				}
+				continue;
+			}
+			for (Entity passenger : spider.getPassengers()) {
+				passenger.discard();
+			}
+			spider.ejectPassengers();
+			MobAccessor accessor = (MobAccessor) spider;
+			accessor.spiders$goalSelector().removeAllGoals(goal -> true);
+			accessor.spiders$targetSelector().removeAllGoals(goal -> true);
+		}
+	}
+}

@@ -1,0 +1,16 @@
+{
+	"required": true,
+	"package": "dev.satyrn.spiders.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"EntityAccessor",
+		"EntityMixin",
+		"LivingEntityInvoker",
+		"LivingEntityMixin",
+		"MobAccessor",
+		"MobMixin",
+		"ServerCommonPacketListenerImplMixin",
+		"SpiderMixin"
+	],
+	"injectors": { "defaultRequire": 1 }
+}

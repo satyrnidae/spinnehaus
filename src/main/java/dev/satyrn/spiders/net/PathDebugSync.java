@@ -1,0 +1,80 @@
+// Sends the path of a spider to the players that turned the path preview on.
+package dev.satyrn.spiders.net;
+
+import dev.satyrn.spiders.path.SurfaceNode;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
+
+public final class PathDebugSync {
+	private static final Set<UUID> SUBSCRIBERS = ConcurrentHashMap.newKeySet();
+	private static final Map<Mob, Signature> SENT = new WeakHashMap<>();
+
+	private PathDebugSync() {
+	}
+
+	/** Identifies what the server sent last, so that the server sends only a change. */
+	private record Signature(@Nullable Path path, int index, @Nullable Vec3 target) {
+	}
+
+	public static void setEnabled(ServerPlayer player, boolean enabled) {
+		if (enabled) {
+			SUBSCRIBERS.add(player.getUUID());
+		} else {
+			SUBSCRIBERS.remove(player.getUUID());
+		}
+		// A new subscriber needs the current path of each spider.
+		SENT.clear();
+	}
+
+	public static void remove(ServerPlayer player) {
+		SUBSCRIBERS.remove(player.getUUID());
+	}
+
+	/** Sends the path of the mob if it changed. A null path means that the mob has no path. */
+	public static void update(Mob mob, @Nullable Path path, @Nullable Vec3 target) {
+		if (SUBSCRIBERS.isEmpty()) {
+			return;
+		}
+		Signature signature = new Signature(path, path != null ? path.getNextNodeIndex() : 0, target);
+		if (signature.equals(SENT.get(mob))) {
+			return;
+		}
+		SENT.put(mob, signature);
+		PathDebugPayload payload = payload(mob, path, target);
+		for (ServerPlayer player : PlayerLookup.tracking(mob)) {
+			if (SUBSCRIBERS.contains(player.getUUID()) && ServerPlayNetworking.canSend(player, PathDebugPayload.TYPE)) {
+				ServerPlayNetworking.send(player, payload);
+			}
+		}
+	}
+
+	static PathDebugPayload payload(Mob mob, @Nullable Path path, @Nullable Vec3 target) {
+		List<PathDebugPayload.Step> steps = new ArrayList<>();
+		if (path != null) {
+			for (int i = 0; i < path.getNodeCount(); i++) {
+				Node node = path.getNode(i);
+				if (node instanceof SurfaceNode surface) {
+					steps.add(new PathDebugPayload.Step(node.asBlockPos(), surface.side.ordinal(), surface.kind.ordinal()));
+				} else {
+					steps.add(new PathDebugPayload.Step(node.asBlockPos(), 0, 0));
+				}
+			}
+		}
+		return new PathDebugPayload(mob.getId(), path != null ? path.getNextNodeIndex() : 0, steps, target != null,
+			target != null ? (float) target.x : 0.0F, target != null ? (float) target.y : 0.0F,
+			target != null ? (float) target.z : 0.0F);
+	}
+}
