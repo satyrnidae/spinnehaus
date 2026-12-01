@@ -1,6 +1,6 @@
 # Spider features: scope
 
-Status: features 1 to 3 (deep cave spiders, scale support, web throw) are implemented. Feature 4 is scope only.
+Status: all four features are implemented.
 
 ## Intent
 
@@ -112,6 +112,24 @@ Game test that a player hit by the projectile gets Weaving and Slowness I, with 
 Game test that a cave spider never throws. Game test that a spider with a rider never throws.
 
 ## 4. Idle webs and the house
+
+Status: implemented. Code: `house/SpiderHouse`, `house/IdleWebGoal`, `house/ReturnHouseGoal`, the brain in `SpiderMixin`
+and `MobMixin`, `SpidersConfig.house`. Tests: 8 game tests.
+Notes:
+- The memory type `spiders:house` is a registered `MemoryModuleType` with a codec. Each spider has a `Brain<Spider>`
+  with that memory only. `MobMixin` ticks it, saves it under `SpidersBrain` and loads it.
+- Idle webs respect the mob griefing game rule. The thrown web does not.
+- A spider builds its first web only in an upper corner: a free cell with a solid block above it and a solid wall
+  beside it. A corner on the ground does not count. The check covers each cell of the body, because a spider on a
+  wall rests below its own cell.
+- The house grows as an ovoid from that corner (`SpiderHouse.ovoid`): along the wall, out from the wall under the
+  ceiling, and down the wall. The half sizes are `along`, `out` and `down` in the config. Each new web takes one of the
+  3 free cells nearest the center that touches a wall or a web. A spider within `restDistance` + 1 blocks of a
+  house cell may add webs. A spider farther than `restDistance` walks back to the nearest cell.
+- A spider that a spawner or a trial spawner made never builds. `MobMixin` marks it in `finalizeSpawn`, and
+  `SpiderHouse.save` keeps the mark.
+- A mineshaft spider is a spider whose cell is inside a mineshaft piece. The check is not tested, because a game test
+  has no mineshaft.
 
 Goal: a spider that rests in a corner sometimes builds a web. It returns to its webs when it has no target.
 

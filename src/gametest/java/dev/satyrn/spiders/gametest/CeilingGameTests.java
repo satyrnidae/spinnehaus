@@ -16,6 +16,9 @@ import dev.satyrn.spiders.net.NameRewrite;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.satyrn.spiders.SpidersConfig;
 import dev.satyrn.spiders.spawn.DeepSpiders;
+import dev.satyrn.spiders.house.IdleWebGoal;
+import dev.satyrn.spiders.house.ReturnHouseGoal;
+import dev.satyrn.spiders.house.SpiderHouse;
 import dev.satyrn.spiders.web.SpiderWebs;
 import dev.satyrn.spiders.web.WebDecay;
 import dev.satyrn.spiders.web.WebThrowGoal;
@@ -1386,5 +1389,243 @@ public class CeilingGameTests {
 				helper.succeed();
 			}
 		});
+	}
+
+	/** A floor 14 blocks long, 3 cells high. A wall of stone stands at x = 3, so the cell (2, 2, 2) is an upper corner. */
+	private static void buildHouseRoom(GameTestHelper helper) {
+		isolate(helper, 0, 1, 13, 3);
+		floor(helper, 0, 13, 1, 3, -1);
+		for (int y = 0; y <= 2; y++) {
+			floor(helper, 3, 3, 1, 3, y);
+		}
+		floor(helper, 0, 13, 1, 3, 3);
+	}
+
+	private static Spider houseSpider(GameTestHelper helper, double x, double y, double z) {
+		Spider spider = idleSpider(helper, x, y, z);
+		boolean[] used = new boolean[1];
+		((MobAccessor) spider).spiders$goalSelector().addGoal(4, new IdleWebGoal(spider, () -> {
+			// The first check passes. Later checks do not, so the house grows by one cell.
+			boolean first = !used[0];
+			used[0] = true;
+			return first ? 1.0 : 0.0;
+		}));
+		return spider;
+	}
+
+	private static BlockPos absolute(GameTestHelper helper, int x, int y, int z) {
+		return helper.absolutePos(new BlockPos(x, y, z));
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 60, structure = ARENA)
+	public void spiderInCornerBuildsHouseWeb(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = houseSpider(helper, 2.5, 2.0, 2.5);
+		helper.runAfterDelay(30, () -> {
+			List<BlockPos> house = SpiderHouse.cells(spider);
+			helper.assertTrue(house.size() == 1, Component.literal("The house has " + house.size() + " cells"));
+			helper.assertTrue(helper.getLevel().getBlockState(house.get(0)).is(Blocks.COBWEB), Component.literal("No web in the house cell"));
+			helper.assertTrue(SpiderHouse.wallOf(helper.getLevel(), house.get(0)) != null, Component.literal("The first web is not in an upper corner"));
+			boolean decays = WebDecay.get(helper.getLevel()).entries().stream().anyMatch(e -> e.pos().equals(house.get(0)));
+			helper.assertTrue(!decays, Component.literal("A house web decays"));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 60, structure = ARENA)
+	public void spiderOnOpenFloorBuildsNoHouse(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = houseSpider(helper, 8.5, 0, 2.5);
+		helper.runAfterDelay(40, () -> {
+			helper.assertTrue(SpiderHouse.cells(spider).isEmpty(), Component.literal("The spider built a web away from a corner"));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 60, structure = ARENA)
+	public void spiderWithRiderBuildsNoHouse(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = houseSpider(helper, 2.5, 2.0, 2.5);
+		net.minecraft.world.entity.monster.skeleton.Skeleton rider = helper.spawn(EntityTypes.SKELETON, new Vec3(2.5, 2.0, 2.5));
+		rider.setNoAi(true);
+		rider.startRiding(spider, true, false);
+		helper.runAfterDelay(40, () -> {
+			helper.assertTrue(SpiderHouse.cells(spider).isEmpty(), Component.literal("A spider with a rider built a web"));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 60, structure = ARENA)
+	public void spiderWithTargetBuildsNoHouse(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = houseSpider(helper, 2.5, 2.0, 2.5);
+		spider.setTarget(webTarget(helper, 10.5));
+		helper.runAfterDelay(40, () -> {
+			helper.assertTrue(SpiderHouse.cells(spider).isEmpty(), Component.literal("A spider with a target built a web"));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 60, structure = ARENA)
+	public void houseGrowsAsOvoidFromCorner(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = houseSpider(helper, 2.5, 2.0, 2.5);
+		BlockPos corner = absolute(helper, 2, 2, 2);
+		helper.getLevel().setBlockAndUpdate(corner, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(spider, corner);
+		helper.runAfterDelay(30, () -> {
+			List<BlockPos> house = SpiderHouse.cells(spider);
+			List<BlockPos> ovoid = SpiderHouse.ovoid(helper.getLevel(), corner);
+			helper.assertTrue(house.size() >= 2, Component.literal("The house has " + house.size() + " cells"));
+			helper.assertTrue(ovoid.containsAll(house), Component.literal("A cell is outside of the ovoid: " + house));
+			helper.assertTrue(house.stream().allMatch(p -> p.getY() >= corner.getY() - 2 && p.getX() <= corner.getX()),
+				Component.literal("A cell is below the ovoid or behind the wall: " + house));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 60, structure = ARENA)
+	public void spiderInGroundCornerBuildsNoHouse(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = houseSpider(helper, 2.5, 0, 2.5);
+		helper.runAfterDelay(40, () -> {
+			helper.assertTrue(SpiderHouse.cells(spider).isEmpty(), Component.literal("The spider built a web in a corner on the ground"));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 60, structure = ARENA)
+	public void houseSizeIsLimited(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
+		for (int i = 0; i < SpidersConfig.house.maxCells + 5; i++) {
+			SpiderHouse.add(spider, absolute(helper, 4 + i % 8, 0, 1 + i / 8));
+		}
+		helper.assertTrue(SpiderHouse.cells(spider).size() == SpidersConfig.house.maxCells,
+			Component.literal("The house has " + SpiderHouse.cells(spider).size() + " cells"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void brokenHouseWebLeavesMemory(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
+		BlockPos kept = absolute(helper, 9, 0, 2);
+		BlockPos broken = absolute(helper, 10, 0, 2);
+		helper.getLevel().setBlockAndUpdate(kept, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(spider, kept);
+		SpiderHouse.add(spider, broken);
+		SpiderHouse.prune(helper.getLevel(), spider);
+		helper.assertTrue(SpiderHouse.cells(spider).equals(List.of(kept)), Component.literal("The house is " + SpiderHouse.cells(spider)));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 300, structure = ARENA)
+	public void spiderReturnsToHouse(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = idleSpider(helper, 4.5, 0, 2.5);
+		((MobAccessor) spider).spiders$goalSelector().addGoal(4, new ReturnHouseGoal(spider));
+		BlockPos cell = absolute(helper, 12, 0, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(spider, cell);
+		helper.onEachTick(() -> {
+			if (spider.position().distanceTo(Vec3.atCenterOf(cell)) < 4.0) {
+				helper.succeed();
+			}
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void houseSurvivesSaveAndLoad(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 9, 0, 2);
+		SpiderHouse.add(spider, cell);
+		net.minecraft.world.level.storage.TagValueOutput out = net.minecraft.world.level.storage.TagValueOutput
+			.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, helper.getLevel().registryAccess());
+		SpiderHouse.save(spider, out);
+		Spider other = idleSpider(helper, 6.5, 0, 2.5);
+		SpiderHouse.load(other, net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING,
+			helper.getLevel().registryAccess(), out.buildResult()));
+		helper.assertTrue(SpiderHouse.cells(other).equals(List.of(cell)), Component.literal("The loaded house is " + SpiderHouse.cells(other)));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 60, structure = ARENA)
+	public void spawnerSpiderBuildsNoHouse(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = houseSpider(helper, 2.5, 2.0, 2.5);
+		spider.finalizeSpawn(helper.getLevel(), helper.getLevel().getCurrentDifficultyAt(spider.blockPosition()),
+			net.minecraft.world.entity.EntitySpawnReason.SPAWNER, null);
+		helper.runAfterDelay(40, () -> {
+			helper.assertTrue(SpiderHouse.cells(spider).isEmpty(), Component.literal("A spawner spider built a web"));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 60, structure = ARENA)
+	public void naturalSpawnSpiderBuildsHouse(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = houseSpider(helper, 2.5, 2.0, 2.5);
+		spider.finalizeSpawn(helper.getLevel(), helper.getLevel().getCurrentDifficultyAt(spider.blockPosition()),
+			net.minecraft.world.entity.EntitySpawnReason.NATURAL, null);
+		helper.runAfterDelay(40, () -> {
+			helper.assertTrue(SpiderHouse.cells(spider).size() == 1, Component.literal("The house has " + SpiderHouse.cells(spider).size() + " cells"));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void spawnerMarkSurvivesSaveAndLoad(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
+		((Climber) spider).spiders$state().spawnerSpawned = true;
+		net.minecraft.world.level.storage.TagValueOutput out = net.minecraft.world.level.storage.TagValueOutput
+			.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, helper.getLevel().registryAccess());
+		SpiderHouse.save(spider, out);
+		Spider other = idleSpider(helper, 6.5, 0, 2.5);
+		SpiderHouse.load(other, net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING,
+			helper.getLevel().registryAccess(), out.buildResult()));
+		helper.assertTrue(((Climber) other).spiders$state().spawnerSpawned, Component.literal("The spawner mark was lost"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void spiderAtHouseNeverThrowsWeb(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		net.minecraft.world.entity.animal.pig.Pig pig = webTarget(helper, 8.5);
+		BlockPos cell = absolute(helper, 2, 0, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(spider, cell);
+		helper.assertTrue(!SpiderWebs.tryThrow(spider, pig), Component.literal("A spider at its house threw a web"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void spiderAwayFromHouseThrowsWeb(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		net.minecraft.world.entity.animal.pig.Pig pig = webTarget(helper, 12.5);
+		BlockPos cell = absolute(helper, 12, 0, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(spider, cell);
+		helper.assertTrue(SpiderWebs.tryThrow(spider, pig), Component.literal("A spider away from its house did not throw"));
+		helper.succeed();
 	}
 }

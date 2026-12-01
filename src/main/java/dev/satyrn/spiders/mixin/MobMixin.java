@@ -7,7 +7,14 @@ import dev.satyrn.spiders.climb.ClimbState;
 import dev.satyrn.spiders.net.ClimbSync;
 import dev.satyrn.spiders.net.NameRewrite;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.DifficultyInstance;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.SpawnGroupData;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import dev.satyrn.spiders.house.SpiderHouse;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -25,11 +32,25 @@ public abstract class MobMixin {
 		}
 	}
 
+	@Inject(method = "finalizeSpawn", at = @At("HEAD"))
+	private void spiders$spawnReason(ServerLevelAccessor level, DifficultyInstance difficulty, EntitySpawnReason reason,
+		SpawnGroupData groupData, CallbackInfoReturnable<SpawnGroupData> cir) {
+		if ((Object) this instanceof Climber climber && EntitySpawnReason.isSpawner(reason)) {
+			climber.spiders$state().spawnerSpawned = true;
+		}
+	}
+
 	@Inject(method = "tick", at = @At("RETURN"))
 	private void spiders$tick(CallbackInfo ci) {
 		if ((Object) this instanceof Mob mob && mob instanceof Climber climber && mob.level() instanceof ServerLevel level) {
 			ClimbState state = climber.spiders$state();
 			ClimbSync.sync(mob, state);
+			if (mob instanceof Spider spider) {
+				((Climber) spider).spiders$brain().tick(level, spider);
+				if (spider.tickCount % 20 == 0) {
+					SpiderHouse.prune(level, spider);
+				}
+			}
 			boolean ceiling = state.isOnCeiling();
 			if (ceiling != state.sentCeiling) {
 				state.sentCeiling = ceiling;
@@ -46,6 +67,9 @@ public abstract class MobMixin {
 			output.putDouble("SpidersAttachmentNormalY", s.attachmentNormal.y);
 			output.putDouble("SpidersAttachmentNormalZ", s.attachmentNormal.z);
 			output.putInt("SpidersAttachedTicks", s.attachedTicks);
+			if ((Object) this instanceof Spider spider) {
+				SpiderHouse.save(spider, output);
+			}
 		}
 	}
 
@@ -64,6 +88,9 @@ public abstract class MobMixin {
 			s.attachedTicks = input.getIntOr("SpidersAttachedTicks", ClimbState.MAX_ATTACHED_TICKS);
 			s.orientation = dev.satyrn.spiders.climb.Orientation.fromNormal(s.attachmentNormal);
 			s.sentCeiling = s.isOnCeiling();
+			if ((Object) this instanceof Spider spider) {
+				SpiderHouse.load(spider, input);
+			}
 		}
 	}
 }

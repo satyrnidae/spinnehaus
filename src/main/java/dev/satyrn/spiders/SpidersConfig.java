@@ -61,6 +61,25 @@ public final class SpidersConfig {
 	/** The options of the web throw. */
 	public static WebThrow webThrow = new WebThrow();
 
+	/** The options of the idle webs and the house of a spider. */
+	public static final class House {
+		/** If true, a spider builds a house. */
+		public boolean enabled = true;
+		/** The chance of a web in each check of a resting spider. A check runs about every 2 ticks. */
+		public double idleChance = 0.002;
+		/** The largest number of cells in a house. */
+		public int maxCells = 12;
+		/** A spider that is farther than this from its house returns to it, in blocks. */
+		public double restDistance = 4.0;
+		/** The half sizes of the ovoid of the house, in cells: along the wall, out from the wall, and down from the ceiling. */
+		public int along = 3;
+		public int out = 3;
+		public int down = 2;
+	}
+
+	/** The options of the idle webs and the house of a spider. */
+	public static House house = new House();
+
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
 	private SpidersConfig() {
@@ -70,6 +89,7 @@ public final class SpidersConfig {
 		boolean preventClimbingInRain = true;
 		DeepCaveSpiders deepCaveSpiders = new DeepCaveSpiders();
 		WebThrow webThrow = new WebThrow();
+		House house = new House();
 	}
 
 	public static void load() {
@@ -84,6 +104,9 @@ public final class SpidersConfig {
 					}
 					if (data.webThrow != null) {
 						webThrow = data.webThrow;
+					}
+					if (data.house != null) {
+						house = data.house;
 					}
 				}
 			} else {

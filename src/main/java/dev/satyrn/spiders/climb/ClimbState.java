@@ -56,6 +56,8 @@ public final class ClimbState {
 	public float sentJumpPose;
 	/** The mob tick count before which the mob throws no web. */
 	public int nextWebTick;
+	/** True if a spawner made the spider. It builds no house. */
+	public boolean spawnerSpawned;
 
 	/** True if the spider hangs on a ceiling. A vanilla client then draws it upside down. */
 	public boolean isOnCeiling() {

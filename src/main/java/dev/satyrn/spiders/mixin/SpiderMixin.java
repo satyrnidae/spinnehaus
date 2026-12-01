@@ -11,7 +11,11 @@ import dev.satyrn.spiders.path.SurfaceNavigation;
 import dev.satyrn.spiders.SpidersConfig;
 import dev.satyrn.spiders.climb.ClimbRules;
 import dev.satyrn.spiders.control.BetterLeapAtTargetGoal;
+import dev.satyrn.spiders.house.IdleWebGoal;
+import dev.satyrn.spiders.house.ReturnHouseGoal;
+import dev.satyrn.spiders.house.SpiderHouse;
 import dev.satyrn.spiders.web.WebThrowGoal;
+import net.minecraft.world.entity.ai.Brain;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -47,6 +51,17 @@ public abstract class SpiderMixin implements Climber {
 		}
 	};
 	private final ClimbState spiders$state = new ClimbState();
+	private Brain<Spider> spiders$brain;
+
+	@Override
+	public Brain<Spider> spiders$brain() {
+		return this.spiders$brain;
+	}
+
+	@Override
+	public void spiders$setBrain(Brain<Spider> brain) {
+		this.spiders$brain = brain;
+	}
 
 	@Override
 	public ClimbRules spiders$rules() {
@@ -72,6 +87,7 @@ public abstract class SpiderMixin implements Climber {
 		replaceGoals((Spider & Climber) (Object) this);
 		// The Entity constructor reads the size from the entity type and skips getDefaultDimensions.
 		spider.refreshDimensions();
+		this.spiders$brain = SpiderHouse.newBrain(spider, Brain.Packed.EMPTY);
 	}
 
 	@Inject(method = "createNavigation", at = @At("HEAD"), cancellable = true)
@@ -92,6 +108,8 @@ public abstract class SpiderMixin implements Climber {
 			}
 		}
 		access.spiders$goalSelector().addGoal(3, new WebThrowGoal(spider));
+		access.spiders$goalSelector().addGoal(4, new ReturnHouseGoal(spider));
+		access.spiders$goalSelector().addGoal(5, new IdleWebGoal(spider));
 		for (WrappedGoal wrapped : access.spiders$targetSelector().getAvailableGoals()) {
 			if (wrapped.getGoal() instanceof TargetGoal target) {
 				target.setUnseenMemoryTicks(200);
