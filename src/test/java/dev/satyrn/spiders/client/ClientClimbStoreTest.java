@@ -125,8 +125,9 @@ class ClientClimbStoreTest {
 			for (double turn : new double[] { 0.0, 60.0, 90.0, 150.0 }) {
 				Vec3 n = normal(compass, turn);
 				float yaw = serverYaw(n, arcHeading(compass, turn));
-				Vector3f flat = ClientClimbStore.rotation(n, yaw, 0.0F).transform(new Vector3f(0, 0, 1));
-				Vector3f tilted = ClientClimbStore.rotation(n, yaw, 1.0F).transform(new Vector3f(0, 0, 1));
+				// The model front is at -Z in model space.
+				Vector3f flat = ClientClimbStore.rotation(n, yaw, 0.0F).transform(new Vector3f(0, 0, -1));
+				Vector3f tilted = ClientClimbStore.rotation(n, yaw, 1.0F).transform(new Vector3f(0, 0, -1));
 				Vector3f up = new Vector3f((float) n.x, (float) n.y, (float) n.z);
 				double angle = Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, flat.dot(tilted)))));
 				assertTrue(Math.abs(angle - JumpModel.JUMP_PITCH) < 0.5, "compass " + compass + " turn " + turn + ": the tilt is " + angle);

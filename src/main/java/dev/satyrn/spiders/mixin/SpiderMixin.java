@@ -11,6 +11,7 @@ import dev.satyrn.spiders.path.SurfaceNavigation;
 import dev.satyrn.spiders.SpidersConfig;
 import dev.satyrn.spiders.climb.ClimbRules;
 import dev.satyrn.spiders.control.BetterLeapAtTargetGoal;
+import dev.satyrn.spiders.house.FleeToHouseGoal;
 import dev.satyrn.spiders.house.IdleWebGoal;
 import dev.satyrn.spiders.house.ReturnHouseGoal;
 import dev.satyrn.spiders.house.SpiderHouse;
@@ -108,7 +109,11 @@ public abstract class SpiderMixin implements Climber {
 			}
 		}
 		access.spiders$goalSelector().addGoal(3, new WebThrowGoal(spider));
+		// The flee goal has a lower number than the attack goals, so it replaces them.
+		access.spiders$goalSelector().addGoal(1, new dev.satyrn.spiders.house.RetreatGoal(spider));
+		access.spiders$goalSelector().addGoal(2, new FleeToHouseGoal(spider));
 		access.spiders$goalSelector().addGoal(4, new ReturnHouseGoal(spider));
+		access.spiders$goalSelector().addGoal(4, new dev.satyrn.spiders.house.WanderAwayGoal(spider));
 		access.spiders$goalSelector().addGoal(5, new IdleWebGoal(spider));
 		for (WrappedGoal wrapped : access.spiders$targetSelector().getAvailableGoals()) {
 			if (wrapped.getGoal() instanceof TargetGoal target) {

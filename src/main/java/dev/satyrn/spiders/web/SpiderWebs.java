@@ -3,7 +3,6 @@ package dev.satyrn.spiders.web;
 
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.SpidersConfig;
-import dev.satyrn.spiders.house.SpiderHouse;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -32,11 +31,10 @@ public final class SpiderWebs {
 	private SpiderWebs() {
 	}
 
-	/** Returns true if the mob may throw a web. A cave spider, a spider with a rider and a spider at its house never throw. */
+	/** Returns true if the mob may throw a web. A cave spider and a spider with a rider never throw. A spider at its house may throw. */
 	public static boolean canThrow(Mob mob) {
 		return SpidersConfig.webThrow.enabled && mob instanceof Climber && !(mob instanceof CaveSpider) && !mob.isVehicle()
-			&& mob.isAlive() && !mob.level().isClientSide()
-			&& !(mob instanceof net.minecraft.world.entity.monster.spider.Spider spider && SpiderHouse.isAtHome(spider));
+			&& mob.isAlive() && !mob.level().isClientSide();
 	}
 
 	/** Returns true if the mob may throw at the target now: the cooldown is over and the target is in range and in view. */

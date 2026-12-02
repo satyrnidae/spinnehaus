@@ -42,8 +42,8 @@ public final class JumpClientTest implements FabricClientGameTest {
 			for (Spider spider : client.level.getEntitiesOfClass(Spider.class, ARENA)) {
 				ClimbRenderData data = ClientClimbStore.get(spider.getId(), 1.0F);
 				if (data != null) {
-					// The model faces +Z. On a floor, nose up gives a positive Y in the heading.
-					Vector3f heading = data.rotation().transform(new Vector3f(0.0F, 0.0F, 1.0F));
+					// The model front is at -Z in model space. On a floor, nose up gives a positive Y in the heading.
+					Vector3f heading = data.rotation().transform(new Vector3f(0.0F, 0.0F, -1.0F));
 					if (lastHeading != null && Math.toDegrees(Math.acos(Math.max(-1.0F, Math.min(1.0F, heading.dot(lastHeading))))) > 30.0) {
 						headingFlips++;
 					}

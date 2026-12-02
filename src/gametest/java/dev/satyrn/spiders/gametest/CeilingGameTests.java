@@ -16,6 +16,8 @@ import dev.satyrn.spiders.net.NameRewrite;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.satyrn.spiders.SpidersConfig;
 import dev.satyrn.spiders.spawn.DeepSpiders;
+import dev.satyrn.spiders.house.FleeToHouseGoal;
+import dev.satyrn.spiders.house.RetreatGoal;
 import dev.satyrn.spiders.house.IdleWebGoal;
 import dev.satyrn.spiders.house.ReturnHouseGoal;
 import dev.satyrn.spiders.house.SpiderHouse;
@@ -1605,14 +1607,14 @@ public class CeilingGameTests {
 
 	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
-	public void spiderAtHouseNeverThrowsWeb(GameTestHelper helper) {
+	public void spiderAtHouseMayThrowWeb(GameTestHelper helper) {
 		buildWebFloor(helper);
 		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
 		net.minecraft.world.entity.animal.pig.Pig pig = webTarget(helper, 8.5);
 		BlockPos cell = absolute(helper, 2, 0, 2);
 		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
 		SpiderHouse.add(spider, cell);
-		helper.assertTrue(!SpiderWebs.tryThrow(spider, pig), Component.literal("A spider at its house threw a web"));
+		helper.assertTrue(SpiderWebs.tryThrow(spider, pig), Component.literal("A spider at its house did not throw at a target in range"));
 		helper.succeed();
 	}
 
@@ -1626,6 +1628,343 @@ public class CeilingGameTests {
 		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
 		SpiderHouse.add(spider, cell);
 		helper.assertTrue(SpiderWebs.tryThrow(spider, pig), Component.literal("A spider away from its house did not throw"));
+		helper.succeed();
+	}
+
+	/** A spider with a house cell at x = 12. The spider is at x = 2.5 and has the given part of its health. */
+	private static Spider hurtSpiderWithHouse(GameTestHelper helper, double healthPart) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 12, 0, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(spider, cell);
+		spider.setHealth((float) (spider.getMaxHealth() * healthPart));
+		return spider;
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 300, structure = ARENA)
+	public void hurtSpiderFleesToHouse(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.4);
+		// The attack goal pulls toward the pig, which is behind the spider. The flee goal must replace it.
+		net.minecraft.world.entity.animal.pig.Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(1.5, 0, 1.5));
+		pig.setNoAi(true);
+		spider.setTarget(pig);
+		MobAccessor access = (MobAccessor) spider;
+		access.spiders$goalSelector().addGoal(4, new net.minecraft.world.entity.ai.goal.MeleeAttackGoal(spider, 1.0, true));
+		access.spiders$goalSelector().addGoal(2, new FleeToHouseGoal(spider));
+		float pigHealth = pig.getHealth();
+		BlockPos cell = absolute(helper, 12, 0, 2);
+		helper.onEachTick(() -> {
+			if (spider.position().distanceTo(Vec3.atCenterOf(cell)) < 4.0) {
+				helper.assertTrue(pig.getHealth() == pigHealth, Component.literal("The spider attacked while it fled"));
+				helper.succeed();
+			}
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void healthySpiderDoesNotFlee(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.9);
+		helper.assertTrue(!new FleeToHouseGoal(spider).canUse(), Component.literal("A healthy spider flees"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void emboldenedSpiderFleesAtLowerHealth(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.4);
+		helper.assertTrue(new FleeToHouseGoal(spider).canUse(), Component.literal("A hurt spider does not flee"));
+		((Climber) spider).spiders$state().emboldened = true;
+		helper.assertTrue(!new FleeToHouseGoal(spider).canUse(), Component.literal("A bold spider flees at 40 percent"));
+		spider.setHealth(spider.getMaxHealth() * 0.2F);
+		helper.assertTrue(new FleeToHouseGoal(spider).canUse(), Component.literal("A bold spider does not flee at 20 percent"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void spiderLeavingHouseBecomesEmboldened(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.4);
+		Vec3 home = helper.absoluteVec(new Vec3(12.5, 0, 2.5));
+		spider.teleportTo(home.x, home.y, home.z);
+		FleeToHouseGoal goal = new FleeToHouseGoal(spider);
+		goal.stop();
+		helper.assertTrue(((Climber) spider).spiders$state().emboldened, Component.literal("The spider is not bold after it left"));
+		spider.setHealth(spider.getMaxHealth());
+		SpiderHouse.tickHome(spider);
+		helper.assertTrue(!((Climber) spider).spiders$state().emboldened, Component.literal("A healed spider is still bold"));
+		helper.assertTrue(!spider.hasEffect(net.minecraft.world.effect.MobEffects.STRENGTH),
+			Component.literal("A spider that is not bold has Strength"));
+		spider.setHealth(spider.getMaxHealth() * 0.5F);
+		((Climber) spider).spiders$state().emboldened = true;
+		SpiderHouse.tickHome(spider);
+		helper.assertTrue(spider.hasEffect(net.minecraft.world.effect.MobEffects.RESISTANCE),
+			Component.literal("A bold spider has no Resistance"));
+		net.minecraft.world.effect.MobEffectInstance strength = spider.getEffect(net.minecraft.world.effect.MobEffects.STRENGTH);
+		helper.assertTrue(strength != null && strength.getAmplifier() == 0
+			&& strength.getDuration() > 0, Component.literal("A bold spider has no Strength I"));
+		helper.assertTrue(SpiderHouse.boldTicks(net.minecraft.world.Difficulty.HARD)
+			> SpiderHouse.boldTicks(net.minecraft.world.Difficulty.EASY), Component.literal("Strength is not longer on hard"));
+		helper.succeed();
+	}
+
+	private Spider spiderAtHouse(GameTestHelper helper, double healthPart) {
+		Spider spider = hurtSpiderWithHouse(helper, healthPart);
+		Vec3 home = helper.absoluteVec(new Vec3(12.5, 0, 2.5));
+		spider.teleportTo(home.x, home.y, home.z);
+		return spider;
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void houseBrokenWhileSpiderRestsMakesItFight(GameTestHelper helper) {
+		Spider spider = spiderAtHouse(helper, 1.0);
+		net.minecraft.world.entity.animal.pig.Pig culprit = helper.spawn(EntityTypes.PIG, new Vec3(8.5, 0, 2.5));
+		culprit.setNoAi(true);
+		SpiderHouse.destroyed(spider, culprit);
+		helper.assertTrue(SpiderHouse.cells(spider).isEmpty(), Component.literal("The house memory is not cleared"));
+		helper.assertTrue(spider.getTarget() == culprit, Component.literal("The spider does not fight the culprit"));
+		helper.assertTrue(!((Climber) spider).spiders$state().retreat, Component.literal("A spider that did not flee runs away"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void houseBrokenWhileSpiderFledMakesItRunAway(GameTestHelper helper) {
+		Spider spider = spiderAtHouse(helper, 0.4);
+		net.minecraft.world.entity.animal.pig.Pig culprit = helper.spawn(EntityTypes.PIG, new Vec3(5.5, 0, 2.5));
+		culprit.setNoAi(true);
+		spider.setTarget(culprit);
+		FleeToHouseGoal goal = new FleeToHouseGoal(spider);
+		goal.start();
+		SpiderHouse.destroyed(spider, culprit);
+		helper.assertTrue(SpiderHouse.cells(spider).isEmpty(), Component.literal("The house memory is not cleared"));
+		helper.assertTrue(((Climber) spider).spiders$state().retreat, Component.literal("A spider that fled does not run away"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void houseBrokenFarFromSpiderOnlyClearsMemory(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 1.0);
+		net.minecraft.world.entity.animal.pig.Pig culprit = helper.spawn(EntityTypes.PIG, new Vec3(1.5, 0, 1.5));
+		culprit.setNoAi(true);
+		SpiderHouse.destroyed(spider, culprit);
+		helper.assertTrue(SpiderHouse.cells(spider).isEmpty(), Component.literal("The house memory is not cleared"));
+		helper.assertTrue(spider.getTarget() == null, Component.literal("A spider away from its house reacts"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void spiderFindsHouseGoneAndRunsAway(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.4);
+		net.minecraft.world.entity.animal.pig.Pig culprit = helper.spawn(EntityTypes.PIG, new Vec3(1.5, 0, 1.5));
+		culprit.setNoAi(true);
+		spider.setTarget(culprit);
+		new FleeToHouseGoal(spider).start();
+		helper.getLevel().setBlockAndUpdate(absolute(helper, 12, 0, 2), Blocks.AIR.defaultBlockState());
+		SpiderHouse.prune(helper.getLevel(), spider);
+		helper.assertTrue(SpiderHouse.cells(spider).isEmpty(), Component.literal("The house memory is not cleared"));
+		helper.assertTrue(((Climber) spider).spiders$state().retreat, Component.literal("The spider does not run away"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void retreatingSpiderFightsWhenCornered(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.4);
+		net.minecraft.world.entity.animal.pig.Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(3.5, 0, 2.5));
+		pig.setNoAi(true);
+		spider.setTarget(pig);
+		((Climber) spider).spiders$state().retreat = true;
+		RetreatGoal goal = new RetreatGoal(spider);
+		helper.assertTrue(goal.canUse(), Component.literal("The retreat does not start"));
+		goal.tick();
+		helper.assertTrue(!((Climber) spider).spiders$state().retreat, Component.literal("A cornered spider keeps running"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void retreatingSpiderThrowsWebFromFarAway(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.4);
+		Vec3 start = helper.absoluteVec(new Vec3(1.5, 0, 2.5));
+		spider.teleportTo(start.x, start.y, start.z);
+		net.minecraft.world.entity.animal.pig.Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(12.5, 0, 2.5));
+		pig.setNoAi(true);
+		spider.setTarget(pig);
+		spider.tickCount = 1000;
+		((Climber) spider).spiders$state().retreat = true;
+		new RetreatGoal(spider).tick();
+		helper.assertTrue(((Climber) spider).spiders$state().nextWebTick > 1000, Component.literal("The spider threw no web"));
+		helper.assertTrue(((Climber) spider).spiders$state().retreat, Component.literal("The spider stopped the retreat"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 400, structure = ARENA)
+	public void spiderWandersAwayThenReturns(GameTestHelper helper) {
+		Spider spider = spiderAtHouse(helper, 1.0);
+		MobAccessor access = (MobAccessor) spider;
+		boolean[] fired = {false};
+		access.spiders$goalSelector().addGoal(4, new dev.satyrn.spiders.house.WanderAwayGoal(spider, () -> {
+			boolean first = !fired[0];
+			fired[0] = true;
+			return first ? 1.0 : 0.0;
+		}, 6, 7, 20));
+		access.spiders$goalSelector().addGoal(4, new dev.satyrn.spiders.house.ReturnHouseGoal(spider));
+		BlockPos cell = absolute(helper, 12, 0, 2);
+		boolean[] away = {false};
+		helper.onEachTick(() -> {
+			double distance = spider.position().distanceTo(Vec3.atCenterOf(cell));
+			if (distance > 5.5) {
+				away[0] = true;
+			}
+			if (away[0] && distance < 4.0) {
+				helper.assertTrue(!((Climber) spider).spiders$state().wandering, Component.literal("The spider still wanders"));
+				helper.succeed();
+			}
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void wanderingSpiderIsNotCalledHome(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 1.0);
+		helper.assertTrue(new dev.satyrn.spiders.house.ReturnHouseGoal(spider).canUse(), Component.literal("The spider is not called home"));
+		((Climber) spider).spiders$state().wandering = true;
+		helper.assertTrue(!new dev.satyrn.spiders.house.ReturnHouseGoal(spider).canUse(), Component.literal("A wandering spider is called home"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void hurtOrTargetingSpiderDoesNotWander(GameTestHelper helper) {
+		Spider hurt = spiderAtHouse(helper, 0.4);
+		helper.assertTrue(!new dev.satyrn.spiders.house.WanderAwayGoal(hurt, () -> 0.0, 6, 7, 20).canUse(), Component.literal("A spider at 40 percent wanders"));
+		Spider fit = spiderAtHouse(helper, 1.0);
+		net.minecraft.world.entity.animal.pig.Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(5.5, 0, 2.5));
+		pig.setNoAi(true);
+		fit.setTarget(pig);
+		helper.assertTrue(!new dev.satyrn.spiders.house.WanderAwayGoal(fit, () -> 1.0, 6, 7, 20).canUse(), Component.literal("A spider with a target wanders"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void hurtSpiderWithoutHouseDoesNotFlee(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
+		spider.setHealth(spider.getMaxHealth() * 0.3F);
+		helper.assertTrue(!new FleeToHouseGoal(spider).canUse(), Component.literal("A spider without a house flees"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void hurtSpiderWithRiderDoesNotFlee(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.4);
+		net.minecraft.world.entity.monster.skeleton.Skeleton rider = helper.spawn(EntityTypes.SKELETON, new Vec3(2.5, 0, 2.5));
+		rider.setNoAi(true);
+		rider.startRiding(spider, true, false);
+		helper.assertTrue(!new FleeToHouseGoal(spider).canUse(), Component.literal("A spider with a rider flees"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void hurtSpiderAtHouseWaitsUnlessTargetIsClose(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.4);
+		spider.teleportTo(helper.absoluteVec(new Vec3(12.5, 0, 2.5)).x, helper.absoluteVec(new Vec3(12.5, 0, 2.5)).y,
+			helper.absoluteVec(new Vec3(12.5, 0, 2.5)).z);
+		net.minecraft.world.entity.animal.pig.Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(5.5, 0, 2.5));
+		pig.setNoAi(true);
+		spider.setTarget(pig);
+		FleeToHouseGoal goal = new FleeToHouseGoal(spider);
+		helper.assertTrue(goal.canUse(), Component.literal("The spider at its house does not wait for a far target"));
+		pig.teleportTo(helper.absoluteVec(new Vec3(11.5, 0, 2.5)).x, helper.absoluteVec(new Vec3(11.5, 0, 2.5)).y,
+			helper.absoluteVec(new Vec3(11.5, 0, 2.5)).z);
+		helper.assertTrue(!goal.canUse(), Component.literal("The spider at its house does not fight a close target"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 160, structure = ARENA)
+	public void spiderAtHouseRegeneratesAndRefreshes(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 2, 0, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(spider, cell);
+		spider.setHealth(spider.getMaxHealth() * 0.4F);
+		float health = spider.getHealth();
+		// The effect lasts 60 ticks. It must still be there after 120 ticks, so it must refresh.
+		helper.runAfterDelay(120, () -> {
+			helper.assertTrue(spider.hasEffect(net.minecraft.world.effect.MobEffects.REGENERATION), Component.literal("No regeneration"));
+			helper.assertTrue(spider.getHealth() > health, Component.literal("The spider did not heal"));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 60, structure = ARENA)
+	public void spiderAwayFromHouseDoesNotRegenerate(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 12, 0, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(spider, cell);
+		helper.runAfterDelay(40, () -> {
+			helper.assertTrue(!spider.hasEffect(net.minecraft.world.effect.MobEffects.REGENERATION), Component.literal("Regeneration away from the house"));
+			helper.succeed();
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 100, structure = ARENA)
+	public void spiderHoldingAtHouseThrowsWebs(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.8);
+		spider.teleportTo(helper.absoluteVec(new Vec3(12.5, 0, 2.5)).x, helper.absoluteVec(new Vec3(12.5, 0, 2.5)).y,
+			helper.absoluteVec(new Vec3(12.5, 0, 2.5)).z);
+		spider.setTarget(webTarget(helper, 4.5));
+		((MobAccessor) spider).spiders$goalSelector().addGoal(2, new FleeToHouseGoal(spider));
+		helper.onEachTick(() -> {
+			if (snowballNear(spider)) {
+				helper.succeed();
+			}
+		});
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void spiderAtHouseWaitsUntilFullyHealed(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.8);
+		spider.teleportTo(helper.absoluteVec(new Vec3(12.5, 0, 2.5)).x, helper.absoluteVec(new Vec3(12.5, 0, 2.5)).y,
+			helper.absoluteVec(new Vec3(12.5, 0, 2.5)).z);
+		spider.setTarget(webTarget(helper, 4.5));
+		FleeToHouseGoal goal = new FleeToHouseGoal(spider);
+		helper.assertTrue(goal.canUse(), Component.literal("A spider at 80% health does not wait"));
+		spider.setHealth(spider.getMaxHealth());
+		helper.assertTrue(!goal.canUse(), Component.literal("A healed spider still waits"));
+		helper.succeed();
+	}
+
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void spiderAtHouseLeavesEarlierForWebbedTarget(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.8);
+		spider.teleportTo(helper.absoluteVec(new Vec3(12.5, 0, 2.5)).x, helper.absoluteVec(new Vec3(12.5, 0, 2.5)).y,
+			helper.absoluteVec(new Vec3(12.5, 0, 2.5)).z);
+		net.minecraft.world.entity.animal.pig.Pig pig = webTarget(helper, 4.5);
+		spider.setTarget(pig);
+		FleeToHouseGoal goal = new FleeToHouseGoal(spider);
+		pig.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAVING, 100, 0));
+		helper.assertTrue(!goal.canUse(), Component.literal("The spider does not leave for a webbed target at 80% health"));
+		spider.setHealth(spider.getMaxHealth() * 0.6F);
+		helper.assertTrue(goal.canUse(), Component.literal("The spider leaves for a webbed target at 60% health"));
 		helper.succeed();
 	}
 }

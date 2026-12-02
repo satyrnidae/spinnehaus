@@ -17,6 +17,12 @@ public class SpidersMod implements ModInitializer {
 		dev.satyrn.spiders.house.SpiderHouse.register();
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_LEVEL_TICK.register(
 			level -> dev.satyrn.spiders.web.WebDecay.get(level).tick(level));
+		net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, entity) -> {
+			if (state.is(net.minecraft.world.level.block.Blocks.COBWEB)
+				&& level instanceof net.minecraft.server.level.ServerLevel server) {
+				dev.satyrn.spiders.house.SpiderHouse.onWebBroken(server, player, pos);
+			}
+		});
 		PayloadTypeRegistry.clientboundPlay().register(ClimbStatePayload.TYPE, ClimbStatePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PathDebugPayload.TYPE, PathDebugPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(PathDebugRequest.TYPE, PathDebugRequest.CODEC);

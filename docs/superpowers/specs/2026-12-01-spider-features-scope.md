@@ -117,7 +117,7 @@ Status: implemented. Code: `house/SpiderHouse`, `house/IdleWebGoal`, `house/Retu
 and `MobMixin`, `SpidersConfig.house`. Tests: 8 game tests.
 Notes:
 - The memory type `spiders:house` is a registered `MemoryModuleType` with a codec. Each spider has a `Brain<Spider>`
-  with that memory only. `MobMixin` ticks it, saves it under `SpidersBrain` and loads it.
+  with that memory only. `MobMixin` ticks it, saves it under the `Brain` tag, as allays and villagers do, and loads it. The load method also reads the old `SpidersBrain` tag.
 - Idle webs respect the mob griefing game rule. The thrown web does not.
 - A spider builds its first web only in an upper corner: a free cell with a solid block above it and a solid wall
   beside it. A corner on the ground does not count. The check covers each cell of the body, because a spider on a

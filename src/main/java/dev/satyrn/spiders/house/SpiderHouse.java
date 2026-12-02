@@ -3,16 +3,25 @@ package dev.satyrn.spiders.house;
 
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.SpidersConfig;
+import dev.satyrn.spiders.climb.ClimbState;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.StructureTags;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.monster.spider.Spider;
@@ -26,7 +35,15 @@ public final class SpiderHouse {
 	/** The memory of the house cells. The brain saves it in the vanilla format. */
 	public static final MemoryModuleType<List<BlockPos>> HOUSE = new MemoryModuleType<>(Optional.of(BlockPos.CODEC.listOf()));
 
-	private static final String BRAIN_KEY = "SpidersBrain";
+	/** The tag of the brain. Vanilla mobs with a brain, such as allays and villagers, use the same tag. */
+	/** The distance from the center of the body to the face, in blocks. */
+	private static final double FACE_DISTANCE = 0.45;
+	/** The distance from a broken web in which a spider notices it, in blocks. */
+	private static final double SEARCH_RADIUS = 32.0;
+
+	private static final String BRAIN_KEY = "Brain";
+	/** The tag that an earlier version of the mod used. The load method still reads it. */
+	private static final String OLD_BRAIN_KEY = "SpidersBrain";
 	private static final String SPAWNER_KEY = "SpidersSpawner";
 
 	/** The brain of a spider. It has the house memory and no sensors or behaviors. */
@@ -76,7 +93,83 @@ public final class SpiderHouse {
 		}
 		if (kept.size() != cells.size()) {
 			setCells(spider, kept);
+			if (kept.isEmpty()) {
+				destroyed(spider, spider.getTarget());
+			}
 		}
+	}
+
+	/**
+	 * Handles a house that is destroyed. The spider forgets the house. A spider at its house or on its way to it reacts to
+	 * the culprit. If it fled, it runs away. Otherwise it fights. The culprit may be null.
+	 */
+	public static void destroyed(Spider spider, LivingEntity culprit) {
+		ClimbState state = ((Climber) spider).spiders$state();
+		boolean fled = state.fleeing;
+		boolean react = fled || isAtHome(spider);
+		setCells(spider, List.of());
+		if (!react || !spider.isAlive()) {
+			return;
+		}
+		boolean valid = culprit != null && culprit.isAlive()
+			&& !(culprit instanceof Player player && (player.isCreative() || player.isSpectator()));
+		if (valid) {
+			spider.setTarget(culprit);
+		}
+		state.retreat = fled;
+	}
+
+	/** Called after a player breaks a cobweb. The spiders that have the cobweb in their house lose the house. */
+	public static void onWebBroken(ServerLevel level, Player player, BlockPos pos) {
+		AABB area = new AABB(pos).inflate(SEARCH_RADIUS);
+		for (Spider spider : level.getEntitiesOfClass(Spider.class, area)) {
+			if (cells(spider).contains(pos)) {
+				destroyed(spider, player);
+			}
+		}
+	}
+
+	/**
+	 * Updates the effects of a spider. A spider at its house gets a short Regeneration effect. A bold spider gets Strength I and Resistance I.
+	 * The caller runs this every 20 ticks, so the effects refresh.
+	 */
+	public static void tickHome(Spider spider) {
+		if (!spider.isAlive()) {
+			return;
+		}
+		ClimbState state = ((Climber) spider).spiders$state();
+		if (isAtHome(spider)) {
+			if (spider.getHealth() >= spider.getMaxHealth()) {
+				state.emboldened = false;
+			}
+			spider.addEffect(new MobEffectInstance(MobEffects.REGENERATION, SpidersConfig.house.regenTicks, 0, false, true));
+		}
+		if (state.emboldened) {
+			int ticks = boldTicks(spider.level().getDifficulty());
+			spider.addEffect(new MobEffectInstance(MobEffects.STRENGTH, ticks, 0));
+			spider.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, ticks, 0));
+		}
+	}
+
+	/** Returns the duration of Strength and Resistance of a bold spider in ticks for the difficulty. */
+	public static int boldTicks(Difficulty difficulty) {
+		SpidersConfig.House options = SpidersConfig.house;
+		return switch (difficulty) {
+			case PEACEFUL, EASY -> options.easyBoldTicks;
+			case NORMAL -> options.normalBoldTicks;
+			case HARD -> options.hardBoldTicks;
+		};
+	}
+
+	/** Drips water from the face of the spider, as if it sweats or cries. A fleeing spider does this. */
+	public static void sweat(Spider spider) {
+		if (!(spider.level() instanceof ServerLevel level)) {
+			return;
+		}
+		// The face is in front of the center of the body, in the frame of the surface that the spider clings to.
+		Vec3 front = ((Climber) spider).spiders$state().orientation.getGlobal(spider.getYHeadRot(), spider.getXRot());
+		Vec3 face = spider.getBoundingBox().getCenter().add(front.scale(FACE_DISTANCE));
+		level.sendParticles(ParticleTypes.FALLING_WATER, face.x, face.y, face.z, 2, 0.12, 0.05, 0.12, 0.0);
 	}
 
 	/** Returns true if the spider is at its house: a cell of the house is within the rest distance. */
@@ -195,7 +288,8 @@ public final class SpiderHouse {
 	}
 
 	public static void load(Spider spider, ValueInput input) {
-		Brain.Packed packed = input.read(BRAIN_KEY, Brain.Packed.CODEC).orElse(Brain.Packed.EMPTY);
+		Brain.Packed packed = input.read(BRAIN_KEY, Brain.Packed.CODEC)
+			.or(() -> input.read(OLD_BRAIN_KEY, Brain.Packed.CODEC)).orElse(Brain.Packed.EMPTY);
 		((Climber) spider).spiders$setBrain(newBrain(spider, packed));
 		((Climber) spider).spiders$state().spawnerSpawned = input.getBooleanOr(SPAWNER_KEY, false);
 	}

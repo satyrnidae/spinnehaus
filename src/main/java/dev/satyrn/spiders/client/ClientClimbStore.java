@@ -49,7 +49,8 @@ public final class ClientClimbStore {
 		float flip = (float) Math.signum(0.5f - o.componentY - o.componentZ - o.componentX) * o.yaw;
 		return new Quaternionf().rotateY((float) Math.toRadians(o.yaw)).rotateX((float) Math.toRadians(o.pitch))
 			.rotateY((float) Math.toRadians(flip)).rotateY((float) Math.toRadians(180.0F - bodyYaw))
-			.rotateX((float) Math.toRadians(-JumpModel.JUMP_PITCH * jumpPose));
+			// The model front is at -Z in model space. A positive rotation about X lifts that front.
+			.rotateX((float) Math.toRadians(JumpModel.JUMP_PITCH * jumpPose));
 	}
 
 	public static void receive(ClimbStatePayload p) {

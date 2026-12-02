@@ -4,6 +4,7 @@
 package dev.satyrn.spiders.gametest;
 
 import dev.satyrn.spiders.SpidersConfig;
+import dev.satyrn.spiders.house.FleeToHouseGoal;
 import dev.satyrn.spiders.house.IdleWebGoal;
 import dev.satyrn.spiders.house.ReturnHouseGoal;
 import dev.satyrn.spiders.house.SpiderHouse;
@@ -32,10 +33,24 @@ public final class HouseClientTest implements FabricClientGameTest {
 	private static volatile boolean chasing;
 	private static volatile boolean pigKilled;
 	private static volatile double distanceAtKill;
+	private static volatile boolean watchingParticles;
+	private static volatile boolean sweating;
+	private static volatile int maxParticles;
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			if (sweating) {
+				for (Spider spider : server.overworld().getEntitiesOfClass(Spider.class, ARENA)) {
+					// The spider faces the camera: yaw 180 looks toward -Z.
+					spider.setYRot(180.0F);
+					spider.setYHeadRot(180.0F);
+					spider.setYBodyRot(180.0F);
+					if (spider.tickCount % 3 == 0) {
+						SpiderHouse.sweat(spider);
+					}
+				}
+			}
 			if (!chasing) {
 				return;
 			}
@@ -63,8 +78,15 @@ public final class HouseClientTest implements FabricClientGameTest {
 				}
 			}
 		});
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (watchingParticles) {
+				maxParticles = Math.max(maxParticles, particleCount(client));
+			}
+		});
 		buildScene(context);
 		returnScene(context);
+		fleeScene(context);
+		sweatScene(context);
 	}
 
 	/** A spider in a corner builds a house. The client sees the webs. */
@@ -151,6 +173,80 @@ public final class HouseClientTest implements FabricClientGameTest {
 			if (!returned) {
 				throw new AssertionError("Return: the spider did not walk back, it is " + distance[0] + " blocks from the house");
 			}
+		}
+	}
+
+	/** A hurt spider runs home with a pig close behind it. The client sees water drips from its face. */
+	private void fleeScene(ClientGameTestContext context) {
+		try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(true).create()) {
+			prepare(world, "fill 0 99 0 18 99 2 stone", "fill 0 103 0 3 103 2 stone", "setblock 1 102 1 cobweb");
+			world.getServer().runCommand("summon spider 14.5 100 1.5");
+			world.getServer().runOnServer(server -> {
+				TestSpiders.strip(server, ARENA);
+				Spider spider = spider(server);
+				((MobAccessor) spider).spiders$goalSelector().addGoal(2, new FleeToHouseGoal(spider));
+				SpiderHouse.add(spider, HOUSE_CELL);
+				spider.setHealth(spider.getMaxHealth() * 0.4F);
+				Pig pig = EntityTypes.PIG.create(server.overworld(), EntitySpawnReason.COMMAND);
+				pig.setPos(17.5, 100, 1.5);
+				pig.setNoAi(true);
+				server.overworld().addFreshEntity(pig);
+				spider.setTarget(pig);
+			});
+			world.getServer().runCommand("tp @a 9 101 -8 0 5");
+			showHitboxes(context);
+			maxParticles = 0;
+			watchingParticles = true;
+			context.waitTicks(10);
+			context.takeScreenshot("house_flee_1_start");
+			context.waitTicks(30);
+			context.takeScreenshot("house_flee_2_running");
+			boolean arrived = waitFor(context, world, 400, server -> SpiderHouse.isAtHome(spider(server)));
+			watchingParticles = false;
+			if (maxParticles < 1) {
+				throw new AssertionError("Flee: the client saw no water drip particles");
+			}
+			if (!arrived) {
+				throw new AssertionError("Flee: the hurt spider did not reach its house");
+			}
+			System.out.println("SPIDERS_HOUSE_FLEE max particles " + maxParticles);
+		}
+	}
+
+	/**
+	 * A spider with no target faces the camera. The sweat effect runs, and the test takes 5 screenshots of the drips.
+	 * The effect is the one that a fleeing spider has.
+	 */
+	private void sweatScene(ClientGameTestContext context) {
+		try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(true).create()) {
+			prepare(world, "fill 0 99 0 10 99 4 stone");
+			world.getServer().runCommand("summon spider 5.5 100 2.5");
+			world.getServer().runOnServer(server -> TestSpiders.strip(server, ARENA));
+			// The camera is in front of the spider at the same height as its face and looks toward +Z. The spider faces -Z.
+			world.getServer().runCommand("tp @a 5.5 100.8 -1.5 0 5");
+			showHitboxes(context);
+			maxParticles = 0;
+			watchingParticles = true;
+			sweating = true;
+			for (int shot = 1; shot <= 5; shot++) {
+				context.waitTicks(8);
+				context.takeScreenshot("house_sweat_" + shot);
+			}
+			sweating = false;
+			watchingParticles = false;
+			if (maxParticles < 1) {
+				throw new AssertionError("Sweat: the client saw no water drip particles");
+			}
+		}
+	}
+
+	/** Returns the number of particles of the client. The text of the engine ends with "T" and the total. */
+	private static int particleCount(net.minecraft.client.Minecraft client) {
+		String text = client.particleEngine.countParticles().trim();
+		try {
+			return Integer.parseInt(text.substring(text.lastIndexOf(' ') + 1));
+		} catch (NumberFormatException e) {
+			return 0;
 		}
 	}
 

@@ -1,6 +1,7 @@
 // Goal of a spider that has no target. It walks back to the nearest cobweb of its house and rests there.
 package dev.satyrn.spiders.house;
 
+import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.SpidersConfig;
 import java.util.EnumSet;
 import net.minecraft.core.BlockPos;
@@ -18,7 +19,7 @@ public class ReturnHouseGoal extends Goal {
 
 	@Override
 	public boolean canUse() {
-		if (!IdleWebGoal.mayBuild(this.spider)) {
+		if (!IdleWebGoal.mayBuild(this.spider) || ((Climber) this.spider).spiders$state().wandering) {
 			return false;
 		}
 		this.cell = SpiderHouse.nearest(this.spider);

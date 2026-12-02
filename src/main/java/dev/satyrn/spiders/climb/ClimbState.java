@@ -58,6 +58,14 @@ public final class ClimbState {
 	public int nextWebTick;
 	/** True if a spawner made the spider. It builds no house. */
 	public boolean spawnerSpawned;
+	/** True if the spider left its house to fight. It flees at a lower health until it is healed at home. */
+	public boolean emboldened;
+	/** True while the flee goal runs: the spider runs to its house or waits in it. */
+	public boolean fleeing;
+	/** True if the spider lost its house while it fled. It runs from its target. */
+	public boolean retreat;
+	/** True while the spider walks away from its house on purpose. The return goal waits. */
+	public boolean wandering;
 
 	/** True if the spider hangs on a ceiling. A vanilla client then draws it upside down. */
 	public boolean isOnCeiling() {

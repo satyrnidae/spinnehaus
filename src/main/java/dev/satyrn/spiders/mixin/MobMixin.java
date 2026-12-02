@@ -49,6 +49,7 @@ public abstract class MobMixin {
 				((Climber) spider).spiders$brain().tick(level, spider);
 				if (spider.tickCount % 20 == 0) {
 					SpiderHouse.prune(level, spider);
+					SpiderHouse.tickHome(spider);
 				}
 			}
 			boolean ceiling = state.isOnCeiling();

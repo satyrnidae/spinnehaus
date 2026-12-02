@@ -71,6 +71,25 @@ public final class SpidersConfig {
 		public int maxCells = 12;
 		/** A spider that is farther than this from its house returns to it, in blocks. */
 		public double restDistance = 4.0;
+		/** A spider with a house runs home when its health is at or below this part of its maximum. */
+		public double fleeHealth = 0.5;
+		/** A spider that left its house runs home again only at or below this part of its maximum health. */
+		public double emboldenedFleeHealth = 0.25;
+		/** The duration of Strength I and Resistance I of a bold spider in ticks, by difficulty. The effect refreshes every second. */
+		public int easyBoldTicks = 100;
+		public int normalBoldTicks = 200;
+		public int hardBoldTicks = 400;
+		/** The duration of the Regeneration effect of a spider at its house, in ticks. The effect refreshes every second. */
+		public int regenTicks = 60;
+		/** The chance of a walk away from the house in each check of a resting spider. A check runs about every 2 ticks. */
+		public double wanderChance = 0.001;
+		/** The shortest and the longest distance of a walk from the house, in blocks. */
+		public int wanderMinDistance = 8;
+		public int wanderMaxDistance = 20;
+		/** The longest time that a spider waits at the end of a walk, in ticks. */
+		public int wanderLingerTicks = 300;
+		/** A spider at its house leaves early to fight a webbed target when its health is at or above this part of its maximum. */
+		public double webbedLeaveHealth = 0.75;
 		/** The half sizes of the ovoid of the house, in cells: along the wall, out from the wall, and down from the ceiling. */
 		public int along = 3;
 		public int out = 3;
