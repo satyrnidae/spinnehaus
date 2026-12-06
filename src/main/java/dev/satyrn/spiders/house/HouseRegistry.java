@@ -28,12 +28,18 @@ public class HouseRegistry extends SavedData {
 	private static final long ACTIVE = -1L;
 
 	/** The abandonedAt value is the game time of the abandonment, or -1 for an active house. */
-	public record Entry(UUID owner, List<BlockPos> cells, long abandonedAt, boolean social) {
+	public record Entry(UUID owner, List<BlockPos> cells, long abandonedAt, boolean social, int kills) {
 		public static final Codec<Entry> CODEC = RecordCodecBuilder.create(i -> i.group(
 			UUIDUtil.CODEC.fieldOf("owner").forGetter(Entry::owner),
 			BlockPos.CODEC.listOf().fieldOf("cells").forGetter(Entry::cells),
 			Codec.LONG.optionalFieldOf("abandoned", ACTIVE).forGetter(Entry::abandonedAt),
-			Codec.BOOL.optionalFieldOf("social", false).forGetter(Entry::social)).apply(i, Entry::new));
+			Codec.BOOL.optionalFieldOf("social", false).forGetter(Entry::social),
+			Codec.INT.optionalFieldOf("kills", 0).forGetter(Entry::kills)).apply(i, Entry::new));
+
+		/** An entry without kills. */
+		public Entry(UUID owner, List<BlockPos> cells, long abandonedAt, boolean social) {
+			this(owner, cells, abandonedAt, social, 0);
+		}
 	}
 
 	public static final Codec<HouseRegistry> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -49,7 +55,8 @@ public class HouseRegistry extends SavedData {
 
 	public HouseRegistry(List<Entry> entries) {
 		for (Entry entry : entries) {
-			this.houses.put(entry.owner(), new Entry(entry.owner(), List.copyOf(entry.cells()), entry.abandonedAt(), entry.social()));
+			this.houses.put(entry.owner(), new Entry(entry.owner(), List.copyOf(entry.cells()), entry.abandonedAt(), entry.social(),
+					entry.abandonedAt() == ACTIVE ? HouseBuff.cap(entry.kills()) : 0));
 		}
 	}
 
@@ -68,8 +75,11 @@ public class HouseRegistry extends SavedData {
 
 	/** Sets the cells of the active house of the owner. A social owner may share the house. */
 	public void set(UUID owner, List<BlockPos> cells, boolean social) {
+		Entry old = this.houses.get(owner);
+		// A change of the cells keeps the kills of an active house. An abandoned house has none.
+		int kills = old != null && old.abandonedAt() == ACTIVE ? old.kills() : 0;
 		Entry previous = cells.isEmpty() ? this.houses.remove(owner)
-			: this.houses.put(owner, new Entry(owner, List.copyOf(cells), ACTIVE, social));
+			: this.houses.put(owner, new Entry(owner, List.copyOf(cells), ACTIVE, social, kills));
 		if (previous != null && (!previous.cells().equals(cells) || previous.abandonedAt() != ACTIVE
 			|| previous.social() != social) || previous == null && !cells.isEmpty()) {
 			this.setDirty();
@@ -99,9 +109,47 @@ public class HouseRegistry extends SavedData {
 		if (best == null) {
 			return null;
 		}
-		this.houses.put(joiner, new Entry(joiner, best.cells(), ACTIVE, true));
+		this.houses.put(joiner, new Entry(joiner, best.cells(), ACTIVE, true, best.kills()));
 		this.setDirty();
 		return best.cells();
+	}
+
+	/** Returns the number of mobs that the active house of the owner killed, or 0. */
+	public int kills(UUID owner) {
+		Entry entry = this.houses.get(owner);
+		return entry == null || entry.abandonedAt() != ACTIVE ? 0 : entry.kills();
+	}
+
+	/** Returns true if both owners have an active house with the same cells. An owner shares a house with itself. */
+	public boolean sharesHouse(UUID a, UUID b) {
+		Entry first = this.houses.get(a);
+		Entry second = this.houses.get(b);
+		return first != null && second != null && first.abandonedAt() == ACTIVE && second.abandonedAt() == ACTIVE
+			&& first.cells().equals(second.cells());
+	}
+
+	/** Adds a kill to the active house of the owner and to each member that shares it. The count stops at the cap. */
+	public void recordKill(UUID owner) {
+		this.setKills(owner, entry -> HouseBuff.cap(entry.kills() + 1));
+	}
+
+	/** Sets the kills of the house of the owner, and of the members that share it, to 0. */
+	public void clearKills(UUID owner) {
+		this.setKills(owner, entry -> 0);
+	}
+
+	private void setKills(UUID owner, java.util.function.ToIntFunction<Entry> next) {
+		Entry base = this.houses.get(owner);
+		if (base == null || base.abandonedAt() != ACTIVE) {
+			return;
+		}
+		int kills = next.applyAsInt(base);
+		for (Entry entry : new ArrayList<>(this.houses.values())) {
+			if (entry.abandonedAt() == ACTIVE && entry.cells().equals(base.cells()) && entry.kills() != kills) {
+				this.houses.put(entry.owner(), new Entry(entry.owner(), entry.cells(), ACTIVE, entry.social(), kills));
+				this.setDirty();
+			}
+		}
 	}
 
 	/** Returns true if an active house of another owner has the cell. */
@@ -118,7 +166,8 @@ public class HouseRegistry extends SavedData {
 				// Another member still uses the house. The member that left only drops out.
 				this.houses.remove(owner);
 			} else {
-				this.houses.put(owner, new Entry(owner, entry.cells(), gameTime, entry.social()));
+				// An abandoned house keeps no buff.
+				this.houses.put(owner, new Entry(owner, entry.cells(), gameTime, entry.social(), 0));
 			}
 			this.setDirty();
 		}
@@ -148,7 +197,7 @@ public class HouseRegistry extends SavedData {
 			return null;
 		}
 		this.houses.remove(best.owner());
-		this.houses.put(newOwner, new Entry(newOwner, best.cells(), ACTIVE, best.social()));
+		this.houses.put(newOwner, new Entry(newOwner, best.cells(), ACTIVE, best.social(), 0));
 		this.setDirty();
 		return best.cells();
 	}

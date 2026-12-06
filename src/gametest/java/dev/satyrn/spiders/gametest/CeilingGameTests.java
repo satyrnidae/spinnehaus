@@ -3499,4 +3499,48 @@ public class CeilingGameTests {
 			helper.succeed();
 		});
 	}
+
+	/** The kills stop at 6, survive a change of the cells and a save, and vanish when the house is abandoned. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void houseKillsCapPersistAndVanishOnAbandon(GameTestHelper helper) {
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		UUID owner = UUID.randomUUID();
+		HouseRegistry registry = new HouseRegistry();
+		registry.set(owner, List.of(cell));
+		for (int i = 0; i < 9; i++) {
+			registry.recordKill(owner);
+		}
+		helper.assertTrue(registry.kills(owner) == 6, Component.literal("The kills are " + registry.kills(owner)));
+		registry.set(owner, List.of(cell, cell.above()));
+		helper.assertTrue(registry.kills(owner) == 6, Component.literal("A change of cells cleared the kills"));
+		Tag tag = HouseRegistry.CODEC.encodeStart(NbtOps.INSTANCE, registry).getOrThrow();
+		HouseRegistry loaded = HouseRegistry.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow();
+		helper.assertTrue(loaded.kills(owner) == 6, Component.literal("The save lost the kills"));
+		registry.abandon(owner, 100L);
+		helper.assertTrue(registry.kills(owner) == 0, Component.literal("An abandoned house keeps its kills"));
+		UUID heir = UUID.randomUUID();
+		registry.claim(heir, cell, 8.0);
+		helper.assertTrue(registry.kills(heir) == 0, Component.literal("A claimed house has kills"));
+		helper.succeed();
+	}
+
+	/** The members of a shared house share its kills. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void sharedHouseSharesKills(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		CaveSpider first = caveSpider(helper, 2.5, 0, 2.5);
+		CaveSpider second = caveSpider(helper, 4.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(first, cell);
+		HouseRegistry registry = HouseRegistry.get(helper.getLevel());
+		registry.recordKill(first.getUUID());
+		SpiderHouse.joinShared(helper.getLevel(), second);
+		helper.assertTrue(registry.kills(second.getUUID()) == 1, Component.literal("The new member has no kills"));
+		registry.recordKill(second.getUUID());
+		helper.assertTrue(registry.kills(first.getUUID()) == 2, Component.literal("The first member has " + registry.kills(first.getUUID()) + " kills"));
+		helper.succeed();
+	}
 }
