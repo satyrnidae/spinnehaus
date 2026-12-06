@@ -106,6 +106,10 @@ public final class SpidersConfig {
 		public double wanderSpeed = 0.5;
 		/** The pace of a spider that walks back to its house, as a part of its movement speed. */
 		public double returnSpeed = 0.6;
+		/** A walk away from the house has one to this many spikes. A random walk fills the time between two spikes. */
+		public int wanderSpikes = 3;
+		/** The longest random walk between two spikes, in ticks. */
+		public int wanderWalkTicks = 120;
 		/** The longest time that a spider waits at the end of a walk, in ticks. */
 		public int wanderLingerTicks = 300;
 		/** A spider at its house leaves early to fight a webbed target when its health is at or above this part of its maximum. */

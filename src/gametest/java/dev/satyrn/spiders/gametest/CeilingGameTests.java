@@ -3041,6 +3041,35 @@ public class CeilingGameTests {
 		});
 	}
 
+	/** A wander has up to three spikes. A random walk fills the time between two spikes, and each spike goes farther. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 900, structure = ARENA)
+	public void wanderHasThreeSpikesWithRandomWalks(GameTestHelper helper) {
+		isolate(helper, 0, 1, 44, 30);
+		floor(helper, 0, 44, 1, 30, -1);
+		Spider spider = idleSpider(helper, 22.5, 0, 15.5);
+		BlockPos nest = absolute(helper, 22, 0, 15);
+		helper.getLevel().setBlockAndUpdate(nest, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(spider, nest);
+		Vec3 home = Vec3.atCenterOf(nest);
+		boolean[] wandered = {false};
+		WanderAwayGoal goal = new WanderAwayGoal(spider, () -> wandered[0] ? 0.0 : 1.0, 5, 8, 20, () -> false, () -> 3, 40);
+		((MobAccessor) spider).spiders$goalSelector().addGoal(4, goal);
+		double[] farthest = {0.0};
+		helper.onEachTick(() -> {
+			boolean wandering = ((Climber) spider).spiders$state().wandering;
+			farthest[0] = Math.max(farthest[0], spider.position().distanceTo(home));
+			if (wandering) {
+				wandered[0] = true;
+			} else if (wandered[0]) {
+				helper.assertTrue(goal.spikesStarted() == 3, Component.literal("The wander had " + goal.spikesStarted() + " spikes"));
+				helper.assertTrue(goal.walksStarted() >= 2, Component.literal("The wander had " + goal.walksStarted() + " random walks"));
+				helper.assertTrue(farthest[0] > 9.0, Component.literal("The spider went only " + farthest[0] + " blocks from the nest"));
+				helper.succeed();
+			}
+		});
+	}
+
 	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void wanderingSpiderIsNotCalledHome(GameTestHelper helper) {
