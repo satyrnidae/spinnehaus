@@ -6,7 +6,9 @@ import com.google.gson.GsonBuilder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class SpidersConfig {
@@ -128,6 +130,32 @@ public final class SpidersConfig {
 	/** The options of the pounce from a wall or a ceiling. */
 	public static Pounce pounce = new Pounce();
 
+	/** The random scale of an entity type at spawn. */
+	public static final class Scale {
+		/** The shortest scale, as a multiple of the normal size. */
+		public double min = 0.75;
+		/** The longest scale, as a multiple of the normal size. */
+		public double max = 1.25;
+
+		public Scale() {
+		}
+
+		public Scale(double min, double max) {
+			this.min = min;
+			this.max = max;
+		}
+	}
+
+	/** The random scales at spawn, by entity type id. An entity type without an entry keeps its normal size. */
+	public static Map<String, Scale> scales = defaultScales();
+
+	private static Map<String, Scale> defaultScales() {
+		Map<String, Scale> map = new LinkedHashMap<>();
+		map.put("minecraft:spider", new Scale(0.75, 1.25));
+		map.put("minecraft:cave_spider", new Scale(0.75, 1.1));
+		return map;
+	}
+
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
 	private SpidersConfig() {
@@ -139,31 +167,53 @@ public final class SpidersConfig {
 		WebThrow webThrow = new WebThrow();
 		House house = new House();
 		Pounce pounce = new Pounce();
+		Map<String, Scale> scales = defaultScales();
+	}
+
+	/**
+	 * Reads the options text into the fields. A missing key keeps its default. Returns the text of all current options,
+	 * so a file from an older version gets the new keys.
+	 */
+	static String merge(String json) {
+		Data data = json == null ? null : GSON.fromJson(json, Data.class);
+		if (data != null) {
+			preventClimbingInRain = data.preventClimbingInRain;
+			if (data.deepCaveSpiders != null) {
+				deepCaveSpiders = data.deepCaveSpiders;
+			}
+			if (data.webThrow != null) {
+				webThrow = data.webThrow;
+			}
+			if (data.house != null) {
+				house = data.house;
+			}
+			if (data.pounce != null) {
+				pounce = data.pounce;
+			}
+			if (data.scales != null) {
+				// An entry in the file replaces the default of its id. The defaults of the other ids stay.
+				Map<String, Scale> merged = defaultScales();
+				merged.putAll(data.scales);
+				scales = merged;
+			}
+		}
+		Data all = new Data();
+		all.preventClimbingInRain = preventClimbingInRain;
+		all.deepCaveSpiders = deepCaveSpiders;
+		all.webThrow = webThrow;
+		all.house = house;
+		all.pounce = pounce;
+		all.scales = scales;
+		return GSON.toJson(all);
 	}
 
 	public static void load() {
 		Path file = FabricLoader.getInstance().getConfigDir().resolve("spiders.json");
 		try {
-			if (Files.exists(file)) {
-				Data data = GSON.fromJson(Files.readString(file), Data.class);
-				if (data != null) {
-					preventClimbingInRain = data.preventClimbingInRain;
-					if (data.deepCaveSpiders != null) {
-						deepCaveSpiders = data.deepCaveSpiders;
-					}
-					if (data.webThrow != null) {
-						webThrow = data.webThrow;
-					}
-					if (data.house != null) {
-						house = data.house;
-					}
-					if (data.pounce != null) {
-						pounce = data.pounce;
-					}
-				}
-			} else {
-				Data data = new Data();
-				Files.writeString(file, GSON.toJson(data));
+			String text = Files.exists(file) ? Files.readString(file) : null;
+			String merged = merge(text);
+			if (!merged.equals(text)) {
+				Files.writeString(file, merged);
 			}
 		} catch (IOException | RuntimeException e) {
 			// Keep the defaults if the file is unreadable.

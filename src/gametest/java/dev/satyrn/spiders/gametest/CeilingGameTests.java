@@ -2431,6 +2431,69 @@ public class CeilingGameTests {
 		});
 	}
 
+	/**
+	 * A spawn egg puts a mob in the center of the cell next to the clicked wall. A spider and a cave spider both stick to
+	 * the wall from there.
+	 */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 60, structure = ARENA)
+	public void spawnEggSpidersStickToWall(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		for (int i = 0; i < 2; i++) {
+			Mob mob = i == 0 ? helper.spawn(EntityTypes.SPIDER, new Vec3(2.5, 1.0, 1.5))
+				: helper.spawn(EntityTypes.CAVE_SPIDER, new Vec3(2.5, 1.0, 2.5));
+			Vec3 start = mob.position();
+			((Mob) mob).finalizeSpawn(helper.getLevel(), helper.getLevel().getCurrentDifficultyAt(mob.blockPosition()),
+				EntitySpawnReason.SPAWN_ITEM_USE, null);
+			Vec3 snapped = mob.position().subtract(start);
+			helper.runAfterDelay(40, () -> {
+				helper.assertTrue(((Climber) mob).spiders$state().groundSide != Direction.DOWN,
+					Component.literal(mob.getType() + " does not stick: side " + ((Climber) mob).spiders$state().groundSide
+						+ ", y " + (mob.getY() - start.y) + ", scale " + mob.getAttributeValue(Attributes.SCALE)
+						+ ", width " + mob.getBbWidth() + ", snap " + snapped));
+			});
+		}
+		helper.runAfterDelay(45, helper::succeed);
+	}
+
+	/** A cave spider gets a random scale from 0.75 to 1.1. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void caveSpiderSpawnSetsRandomScale(GameTestHelper helper) {
+		CaveSpider spider = helper.spawn(EntityTypes.CAVE_SPIDER, new Vec3(8.5, 0, 2.5));
+		double low = Double.MAX_VALUE;
+		double high = -Double.MAX_VALUE;
+		for (int i = 0; i < 100; i++) {
+			spider.finalizeSpawn(helper.getLevel(), helper.getLevel().getCurrentDifficultyAt(spider.blockPosition()),
+				EntitySpawnReason.NATURAL, null);
+			double scale = spider.getAttributeValue(Attributes.SCALE);
+			low = Math.min(low, scale);
+			high = Math.max(high, scale);
+		}
+		helper.assertTrue(low >= 0.75 && high <= 1.1, Component.literal("The scale range is " + low + " to " + high));
+		helper.assertTrue(high - low > 0.2, Component.literal("The scale did not vary: " + low + " to " + high));
+		helper.succeed();
+	}
+
+	/** A spawn gives the spider a random scale from 0.75 to 1.25. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void spawnSetsRandomScale(GameTestHelper helper) {
+		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
+		double low = Double.MAX_VALUE;
+		double high = -Double.MAX_VALUE;
+		for (int i = 0; i < 100; i++) {
+			spider.finalizeSpawn(helper.getLevel(), helper.getLevel().getCurrentDifficultyAt(spider.blockPosition()),
+				EntitySpawnReason.NATURAL, null);
+			double scale = spider.getAttributeValue(Attributes.SCALE);
+			low = Math.min(low, scale);
+			high = Math.max(high, scale);
+		}
+		helper.assertTrue(low >= 0.75 && high <= 1.25, Component.literal("The scale range is " + low + " to " + high));
+		helper.assertTrue(high - low > 0.3, Component.literal("The scale did not vary: " + low + " to " + high));
+		helper.succeed();
+	}
+
 	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60, structure = ARENA)
 	public void naturalSpawnSpiderBuildsHouse(GameTestHelper helper) {

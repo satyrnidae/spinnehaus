@@ -6,6 +6,7 @@ import dev.satyrn.spiders.climb.ClimbPhysics;
 import dev.satyrn.spiders.climb.ClimbState;
 import dev.satyrn.spiders.net.ClimbSync;
 import dev.satyrn.spiders.net.NameRewrite;
+import dev.satyrn.spiders.spawn.SpawnHooks;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.DifficultyInstance;
@@ -47,9 +48,7 @@ public abstract class MobMixin {
 	@Inject(method = "finalizeSpawn", at = @At("HEAD"))
 	private void spiders$spawnReason(ServerLevelAccessor level, DifficultyInstance difficulty, EntitySpawnReason reason,
 		SpawnGroupData groupData, CallbackInfoReturnable<SpawnGroupData> cir) {
-		if ((Object) this instanceof Climber climber && EntitySpawnReason.isSpawner(reason)) {
-			climber.spiders$state().spawnerSpawned = true;
-		}
+		SpawnHooks.apply((Mob) (Object) this, reason);
 	}
 
 	@Inject(method = "tick", at = @At("RETURN"))

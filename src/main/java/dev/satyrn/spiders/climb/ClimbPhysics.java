@@ -152,6 +152,42 @@ public final class ClimbPhysics {
 		}
 	}
 
+	/** The farthest gap, in blocks, that a placed mob closes to a surface. */
+	private static final double SNAP_RANGE = 0.3;
+	private static final double SNAP_STEP = 0.02;
+
+	/**
+	 * Moves a mob that a player placed to the nearest surface in range, except the floor. A narrow mob that a spawn egg
+	 * puts next to a wall has a gap of more than the sticking distance and would fall. A wide mob overlaps the wall
+	 * already, so it needs no move.
+	 */
+	public static void snapToSurface(Mob mob) {
+		AABB box = mob.getBoundingBox();
+		Direction best = null;
+		double bestGap = Double.MAX_VALUE;
+		for (Direction facing : Direction.values()) {
+			if (facing == Direction.DOWN) {
+				continue;
+			}
+			for (double gap = 0.0; gap <= SNAP_RANGE; gap += SNAP_STEP) {
+				AABB moved = box.move(facing.getStepX() * gap, facing.getStepY() * gap, facing.getStepZ() * gap);
+				if (!mob.level().noCollision(mob, moved)) {
+					// The box touches a block at this gap. The last free gap is the move.
+					if (gap > 0.0 && gap < bestGap) {
+						best = facing;
+						bestGap = gap;
+					}
+					break;
+				}
+			}
+		}
+		if (best != null) {
+			double move = Math.max(0.0, bestGap - SNAP_STEP);
+			mob.setPos(mob.getX() + best.getStepX() * move, mob.getY() + best.getStepY() * move,
+				mob.getZ() + best.getStepZ() * move);
+		}
+	}
+
 	// ---- offsets and orientation ----
 
 	/** Updates the attachment point, the surface normal, and the rotation of the mob. */
