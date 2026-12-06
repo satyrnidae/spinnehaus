@@ -118,6 +118,14 @@ public final class SpidersConfig {
 		public int along = 3;
 		public int out = 3;
 		public int down = 2;
+		/** The damage that a mob in a house web takes in each tick. It is suffocation damage. */
+		public float trapDamage = 1.0F;
+		/** The duration in ticks of Slowness II and Weaving on a mob in a house web. The trap refreshes it in each tick. */
+		public int trapEffectTicks = 40;
+		/** The ticks of Strength and Resistance per mob that the house killed, after the spider is attacked. */
+		public int buffTicksPerKill = 300;
+		/** Same as above for a social spider. */
+		public int socialBuffTicksPerKill = 100;
 	}
 
 	/** The options of the idle webs and the house of a spider. */

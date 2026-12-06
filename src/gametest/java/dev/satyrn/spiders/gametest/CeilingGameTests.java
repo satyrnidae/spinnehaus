@@ -3543,4 +3543,99 @@ public class CeilingGameTests {
 		helper.assertTrue(registry.kills(first.getUUID()) == 2, Component.literal("The first member has " + registry.kills(first.getUUID()) + " kills"));
 		helper.succeed();
 	}
+
+	/** A pig that stands with its eyes in a web of an active house at (x, 0, 2.5). The web is a cell of the house of the owner. */
+	private static Pig trappedPig(GameTestHelper helper, Spider owner, double x) {
+		Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(x, 0, 2.5));
+		pig.setNoAi(true);
+		BlockPos cell = BlockPos.containing(pig.getEyePosition());
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(owner, cell);
+		return pig;
+	}
+
+	/** A mob with its eyes in a house web gets Slowness II and Weaving, and it takes damage. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 30, structure = ARENA)
+	public void houseWebTrapsMob(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider owner = idleSpider(helper, 8.5, 0, 2.5);
+		Pig pig = trappedPig(helper, owner, 5.5);
+		helper.runAfterDelay(5, () -> {
+			MobEffectInstance slow = pig.getEffect(MobEffects.SLOWNESS);
+			helper.assertTrue(slow != null && slow.getAmplifier() == 1, Component.literal("The pig has no Slowness II"));
+			helper.assertTrue(pig.hasEffect(MobEffects.WEAVING), Component.literal("The pig has no Weaving"));
+			helper.assertTrue(pig.getHealth() < pig.getMaxHealth(), Component.literal("The pig took no damage"));
+			helper.succeed();
+		});
+	}
+
+	/** A mob that the trap kills counts for the house. A mob outside the web does not. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 30, structure = ARENA)
+	public void houseWebKillCountsForHouse(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider owner = idleSpider(helper, 8.5, 0, 2.5);
+		Pig free = helper.spawn(EntityTypes.PIG, new Vec3(11.5, 0, 2.5));
+		free.setNoAi(true);
+		free.setHealth(0.5F);
+		Pig pig = trappedPig(helper, owner, 5.5);
+		pig.setHealth(0.5F);
+		helper.runAfterDelay(5, () -> {
+			helper.assertTrue(!pig.isAlive(), Component.literal("The trap did not kill the pig"));
+			helper.assertTrue(free.isAlive(), Component.literal("A pig outside the web died"));
+			int kills = HouseRegistry.get(helper.getLevel()).kills(owner.getUUID());
+			helper.assertTrue(kills == 1, Component.literal("The house has " + kills + " kills"));
+			helper.succeed();
+		});
+	}
+
+	/** The trap spares a spider in the house. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 30, structure = ARENA)
+	public void houseWebSparesSpider(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider owner = idleSpider(helper, 8.5, 0, 2.5);
+		Spider guest = idleSpider(helper, 5.5, 0, 2.5);
+		BlockPos cell = BlockPos.containing(guest.getEyePosition());
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(owner, cell);
+		helper.runAfterDelay(5, () -> {
+			helper.assertTrue(guest.getHealth() >= guest.getMaxHealth(), Component.literal("The trap hurt a spider"));
+			helper.succeed();
+		});
+	}
+
+	/** A mob that stays in a house web gets Weakness that rises every two seconds, and Mining Fatigue on the seconds between. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 130, structure = ARENA)
+	public void houseWebWeakensMobStepByStep(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider owner = idleSpider(helper, 8.5, 0, 2.5);
+		Pig pig = trappedPig(helper, owner, 5.5);
+		// A large health keeps the pig alive for the whole test.
+		pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(1000.0);
+		pig.setHealth(1000.0F);
+		helper.runAfterDelay(10, () -> {
+			MobEffectInstance weak = pig.getEffect(MobEffects.WEAKNESS);
+			helper.assertTrue(weak != null && weak.getAmplifier() == 0, Component.literal("Weakness at 0.5 s: " + weak));
+			helper.assertTrue(!pig.hasEffect(MobEffects.MINING_FATIGUE), Component.literal("Mining Fatigue came before one second"));
+		});
+		helper.runAfterDelay(30, () -> {
+			MobEffectInstance tired = pig.getEffect(MobEffects.MINING_FATIGUE);
+			helper.assertTrue(tired != null && tired.getAmplifier() == 0, Component.literal("Mining Fatigue at 1.5 s: " + tired));
+		});
+		helper.runAfterDelay(50, () -> {
+			MobEffectInstance weak = pig.getEffect(MobEffects.WEAKNESS);
+			helper.assertTrue(weak != null && weak.getAmplifier() == 1, Component.literal("Weakness at 2.5 s: " + weak));
+		});
+		helper.runAfterDelay(110, () -> {
+			MobEffectInstance weak = pig.getEffect(MobEffects.WEAKNESS);
+			MobEffectInstance tired = pig.getEffect(MobEffects.MINING_FATIGUE);
+			helper.assertTrue(weak != null && weak.getAmplifier() == 2, Component.literal("Weakness at 5.5 s: " + weak));
+			helper.assertTrue(tired != null && tired.getAmplifier() == 2, Component.literal("Mining Fatigue at 5.5 s: " + tired));
+			helper.assertTrue(weak.getDuration() <= 60 && tired.getDuration() <= 60, Component.literal("An effect lasts more than 3 s"));
+			helper.succeed();
+		});
+	}
 }

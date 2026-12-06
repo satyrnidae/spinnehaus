@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import dev.satyrn.spiders.house.HouseRegistry;
+import dev.satyrn.spiders.house.HouseTrap;
 import dev.satyrn.spiders.house.SpiderHouse;
 import dev.satyrn.spiders.web.WebDecay;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -34,6 +35,7 @@ public class SpidersMod implements ModInitializer {
 				HouseRegistry.get(level).expire(level);
 			}
 		});
+		ServerTickEvents.END_LEVEL_TICK.register(HouseTrap::tick);
 		PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, entity) -> {
 			if (state.is(Blocks.COBWEB)
 				&& level instanceof ServerLevel server) {
