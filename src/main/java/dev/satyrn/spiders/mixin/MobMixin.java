@@ -6,6 +6,7 @@ import dev.satyrn.spiders.climb.ClimbPhysics;
 import dev.satyrn.spiders.climb.ClimbState;
 import dev.satyrn.spiders.net.ClimbSync;
 import dev.satyrn.spiders.net.NameRewrite;
+import dev.satyrn.spiders.net.PathDebugSync;
 import dev.satyrn.spiders.spawn.SpawnHooks;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ServerLevelAccessor;
@@ -76,6 +77,7 @@ public abstract class MobMixin {
 				if (spider.tickCount % 20 == 0) {
 					SpiderHouse.prune(level, spider);
 					SpiderHouse.tickHome(spider);
+					PathDebugSync.updateHouse(spider, SpiderHouse.cells(spider));
 				}
 			}
 			boolean ceiling = state.isOnCeiling();

@@ -1,7 +1,9 @@
 // Client side of the path preview. It stores the paths from the server and draws them as gizmos.
-// The preview shows when the entity hitbox debug option is on (F3 + B).
+// The preview shows when the entity hitbox debug option is on (F3 + B). It also draws the house of each spider as a pink
+// cube.
 package dev.satyrn.spiders.client;
 
+import dev.satyrn.spiders.net.HouseDebugPayload;
 import dev.satyrn.spiders.net.PathDebugPayload;
 import dev.satyrn.spiders.net.PathDebugRequest;
 import dev.satyrn.spiders.path.SurfaceNode;
@@ -23,6 +25,9 @@ import dev.satyrn.spiders.path.JumpModel;
 
 public final class PathDebugRenderer {
 	private static final Map<Integer, PathDebugPayload> PATHS = new HashMap<>();
+	private static final Map<Integer, HouseDebugPayload> HOUSES = new HashMap<>();
+	/** The color of the house cube. */
+	private static final int HOUSE_COLOR = 0xFF69B4;
 	private static final float MAX_DISTANCE = 64.0F;
 	private static boolean requested;
 
@@ -35,6 +40,19 @@ public final class PathDebugRenderer {
 		} else {
 			PATHS.put(payload.entityId(), payload);
 		}
+	}
+
+	public static void receiveHouse(HouseDebugPayload payload) {
+		if (payload.cells().isEmpty()) {
+			HOUSES.remove(payload.entityId());
+		} else {
+			HOUSES.put(payload.entityId(), payload);
+		}
+	}
+
+	/** Returns the number of spiders that have a stored house. */
+	public static int houseCount() {
+		return HOUSES.size();
 	}
 
 	/** Returns the number of spiders that have a stored path. */
@@ -86,10 +104,12 @@ public final class PathDebugRenderer {
 
 	public static void remove(int entityId) {
 		PATHS.remove(entityId);
+		HOUSES.remove(entityId);
 	}
 
 	public static void clear() {
 		PATHS.clear();
+		HOUSES.clear();
 		requested = false;
 	}
 
@@ -110,7 +130,7 @@ public final class PathDebugRenderer {
 
 	/** Adds the gizmos of all paths for one frame. */
 	public static void emit() {
-		if (!requested || PATHS.isEmpty()) {
+		if (!requested || PATHS.isEmpty() && HOUSES.isEmpty()) {
 			return;
 		}
 		Minecraft client = Minecraft.getInstance();
@@ -120,6 +140,12 @@ public final class PathDebugRenderer {
 		Vec3 eye = client.player.position();
 		for (PathDebugPayload path : PATHS.values()) {
 			emitPath(path, eye);
+		}
+		for (HouseDebugPayload house : HOUSES.values()) {
+			AABB box = house.bounds();
+			if (box != null && box.getCenter().distanceTo(eye) <= MAX_DISTANCE) {
+				Gizmos.cuboid(box, GizmoStyle.strokeAndFill(ARGB.opaque(HOUSE_COLOR), 2.0F, ARGB.color(64, HOUSE_COLOR)));
+			}
 		}
 	}
 

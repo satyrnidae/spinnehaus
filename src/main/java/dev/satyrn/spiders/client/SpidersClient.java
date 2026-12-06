@@ -2,6 +2,7 @@
 package dev.satyrn.spiders.client;
 
 import dev.satyrn.spiders.net.ClimbStatePayload;
+import dev.satyrn.spiders.net.HouseDebugPayload;
 import dev.satyrn.spiders.net.PathDebugPayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
@@ -16,6 +17,8 @@ public class SpidersClient implements ClientModInitializer {
 			(payload, context) -> ClientClimbStore.receive(payload));
 		ClientPlayNetworking.registerGlobalReceiver(PathDebugPayload.TYPE,
 			(payload, context) -> PathDebugRenderer.receive(payload));
+		ClientPlayNetworking.registerGlobalReceiver(HouseDebugPayload.TYPE,
+			(payload, context) -> PathDebugRenderer.receiveHouse(payload));
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			ClientClimbStore.tick();
 			PathDebugRenderer.tick(client);

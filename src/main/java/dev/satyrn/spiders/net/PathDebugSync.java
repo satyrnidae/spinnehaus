@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
+import net.minecraft.core.BlockPos;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
@@ -21,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 public final class PathDebugSync {
 	private static final Set<UUID> SUBSCRIBERS = ConcurrentHashMap.newKeySet();
 	private static final Map<Mob, Signature> SENT = new WeakHashMap<>();
+	private static final Map<Mob, List<BlockPos>> SENT_HOUSES = new WeakHashMap<>();
 
 	private PathDebugSync() {
 	}
@@ -37,6 +39,7 @@ public final class PathDebugSync {
 		}
 		// A new subscriber needs the current path of each spider.
 		SENT.clear();
+		SENT_HOUSES.clear();
 	}
 
 	public static void remove(ServerPlayer player) {
@@ -56,6 +59,20 @@ public final class PathDebugSync {
 		PathDebugPayload payload = payload(mob, path, target);
 		for (ServerPlayer player : PlayerLookup.tracking(mob)) {
 			if (SUBSCRIBERS.contains(player.getUUID()) && ServerPlayNetworking.canSend(player, PathDebugPayload.TYPE)) {
+				ServerPlayNetworking.send(player, payload);
+			}
+		}
+	}
+
+	/** Sends the cells of the house of the spider if they changed. An empty list means that the spider has no house. */
+	public static void updateHouse(Mob mob, List<BlockPos> cells) {
+		if (SUBSCRIBERS.isEmpty() || cells.equals(SENT_HOUSES.getOrDefault(mob, List.of()))) {
+			return;
+		}
+		SENT_HOUSES.put(mob, List.copyOf(cells));
+		HouseDebugPayload payload = new HouseDebugPayload(mob.getId(), cells);
+		for (ServerPlayer player : PlayerLookup.tracking(mob)) {
+			if (SUBSCRIBERS.contains(player.getUUID()) && ServerPlayNetworking.canSend(player, HouseDebugPayload.TYPE)) {
 				ServerPlayNetworking.send(player, payload);
 			}
 		}

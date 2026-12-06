@@ -2,6 +2,7 @@
 package dev.satyrn.spiders;
 
 import dev.satyrn.spiders.net.ClimbStatePayload;
+import dev.satyrn.spiders.net.HouseDebugPayload;
 import dev.satyrn.spiders.net.PathDebugPayload;
 import dev.satyrn.spiders.net.PathDebugRequest;
 import dev.satyrn.spiders.net.PathDebugSync;
@@ -41,6 +42,7 @@ public class SpidersMod implements ModInitializer {
 		});
 		PayloadTypeRegistry.clientboundPlay().register(ClimbStatePayload.TYPE, ClimbStatePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PathDebugPayload.TYPE, PathDebugPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(HouseDebugPayload.TYPE, HouseDebugPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(PathDebugRequest.TYPE, PathDebugRequest.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(PathDebugRequest.TYPE,
 			(request, context) -> PathDebugSync.setEnabled(context.player(), request.enabled()));
