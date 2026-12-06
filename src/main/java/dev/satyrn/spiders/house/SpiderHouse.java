@@ -265,12 +265,71 @@ public final class SpiderHouse {
 				state.emboldened = false;
 			}
 			spider.addEffect(new MobEffectInstance(MobEffects.REGENERATION, SpidersConfig.house.regenTicks, 0, false, true));
+			applyHouseBuff(spider);
 		}
 		if (state.emboldened) {
 			int ticks = boldTicks(spider.level().getDifficulty());
 			spider.addEffect(new MobEffectInstance(MobEffects.STRENGTH, ticks, 0));
 			spider.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, ticks, 0));
 		}
+	}
+
+	/**
+	 * Gives a spider at its house the buff that the house earned. The levels follow the kills of the house, and the buff
+	 * has no end until a hit ends it. A social spider gets level 1 at most.
+	 */
+	private static void applyHouseBuff(Spider spider) {
+		if (!(spider.level() instanceof ServerLevel level)) {
+			return;
+		}
+		int kills = HouseRegistry.get(level).kills(spider.getUUID());
+		if (kills <= 0) {
+			return;
+		}
+		boolean social = isSocial(spider);
+		((Climber) spider).spiders$state().buffKills = kills;
+		giveBuff(spider, MobEffects.STRENGTH, HouseBuff.strength(kills, social), MobEffectInstance.INFINITE_DURATION);
+		giveBuff(spider, MobEffects.RESISTANCE, HouseBuff.resistance(kills, social), MobEffectInstance.INFINITE_DURATION);
+	}
+
+	/** Replaces the effect with one of the level and duration. A level of 0 gives no effect. */
+	private static void giveBuff(Spider spider, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect,
+		int level, int ticks) {
+		if (level <= 0) {
+			return;
+		}
+		spider.removeEffect(effect);
+		spider.addEffect(new MobEffectInstance(effect, ticks, level - 1));
+	}
+
+	/**
+	 * Ends the infinite house buff of a spider that an entity hits. The buff then lasts for a time per mob that the house
+	 * killed, and the house loses its kills. A hit without an attacker, such as fall damage, changes nothing.
+	 */
+	public static void consumeBuff(Spider spider, DamageSource source) {
+		if (source.getEntity() == null || !(spider.level() instanceof ServerLevel level)) {
+			return;
+		}
+		MobEffectInstance strength = spider.getEffect(MobEffects.STRENGTH);
+		MobEffectInstance resistance = spider.getEffect(MobEffects.RESISTANCE);
+		boolean strengthEnds = strength != null && strength.isInfiniteDuration();
+		boolean resistanceEnds = resistance != null && resistance.isInfiniteDuration();
+		if (!strengthEnds && !resistanceEnds) {
+			return;
+		}
+		ClimbState state = ((Climber) spider).spiders$state();
+		HouseRegistry registry = HouseRegistry.get(level);
+		int kills = Math.max(1, Math.max(state.buffKills, registry.kills(spider.getUUID())));
+		int perKill = isSocial(spider) ? SpidersConfig.house.socialBuffTicksPerKill : SpidersConfig.house.buffTicksPerKill;
+		int ticks = HouseBuff.cap(kills) * perKill;
+		if (strengthEnds) {
+			giveBuff(spider, MobEffects.STRENGTH, strength.getAmplifier() + 1, ticks);
+		}
+		if (resistanceEnds) {
+			giveBuff(spider, MobEffects.RESISTANCE, resistance.getAmplifier() + 1, ticks);
+		}
+		registry.clearKills(spider.getUUID());
+		state.buffKills = 0;
 	}
 
 	/** Returns the duration of Strength and Resistance of a bold spider in ticks for the difficulty. */

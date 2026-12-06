@@ -3638,4 +3638,120 @@ public class CeilingGameTests {
 			helper.succeed();
 		});
 	}
+
+	/** A spider at its house gets the house buff with no end. A hit by an entity gives it a time per kill and clears the house. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void spiderTakesHouseBuffAtHomeUntilHit(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider owner = idleSpider(helper, 2.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(owner, cell);
+		HouseRegistry registry = HouseRegistry.get(helper.getLevel());
+		for (int i = 0; i < 3; i++) {
+			registry.recordKill(owner.getUUID());
+		}
+		SpiderHouse.tickHome(owner);
+		MobEffectInstance strength = owner.getEffect(MobEffects.STRENGTH);
+		MobEffectInstance resistance = owner.getEffect(MobEffects.RESISTANCE);
+		helper.assertTrue(strength != null && strength.getAmplifier() == 1 && strength.isInfiniteDuration(),
+			Component.literal("The spider has no infinite Strength II"));
+		helper.assertTrue(resistance != null && resistance.getAmplifier() == 0 && resistance.isInfiniteDuration(),
+			Component.literal("The spider has no infinite Resistance I"));
+		helper.assertTrue(registry.kills(owner.getUUID()) == 3, Component.literal("The visit used the kills"));
+		Pig attacker = helper.spawn(EntityTypes.PIG, new Vec3(6.5, 0, 2.5));
+		owner.hurtServer(helper.getLevel(), helper.getLevel().damageSources().mobAttack(attacker), 1.0F);
+		strength = owner.getEffect(MobEffects.STRENGTH);
+		resistance = owner.getEffect(MobEffects.RESISTANCE);
+		helper.assertTrue(strength != null && strength.getAmplifier() == 1 && strength.getDuration() == 900,
+			Component.literal("Strength after the hit: " + strength));
+		helper.assertTrue(resistance != null && resistance.getAmplifier() == 0 && resistance.getDuration() == 900,
+			Component.literal("Resistance after the hit: " + resistance));
+		helper.assertTrue(registry.kills(owner.getUUID()) == 0, Component.literal("The hit did not clear the house"));
+		helper.succeed();
+	}
+
+	/** A hit without an attacker leaves the infinite buff. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void damageWithoutAttackerKeepsHouseBuff(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider owner = idleSpider(helper, 2.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(owner, cell);
+		HouseRegistry.get(helper.getLevel()).recordKill(owner.getUUID());
+		SpiderHouse.tickHome(owner);
+		owner.hurtServer(helper.getLevel(), helper.getLevel().damageSources().fall(), 1.0F);
+		MobEffectInstance strength = owner.getEffect(MobEffects.STRENGTH);
+		helper.assertTrue(strength != null && strength.isInfiniteDuration(), Component.literal("Fall damage ended the buff"));
+		helper.assertTrue(HouseRegistry.get(helper.getLevel()).kills(owner.getUUID()) == 1, Component.literal("Fall damage cleared the house"));
+		helper.succeed();
+	}
+
+	/** A social spider gets level 1 at most, and 5 seconds per kill after a hit. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void socialSpiderGetsWeakerHouseBuff(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		CaveSpider owner = caveSpider(helper, 2.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(owner, cell);
+		HouseRegistry registry = HouseRegistry.get(helper.getLevel());
+		for (int i = 0; i < 4; i++) {
+			registry.recordKill(owner.getUUID());
+		}
+		SpiderHouse.tickHome(owner);
+		MobEffectInstance strength = owner.getEffect(MobEffects.STRENGTH);
+		MobEffectInstance resistance = owner.getEffect(MobEffects.RESISTANCE);
+		helper.assertTrue(strength != null && strength.getAmplifier() == 0 && resistance != null && resistance.getAmplifier() == 0,
+			Component.literal("A social spider has more than level I"));
+		Pig attacker = helper.spawn(EntityTypes.PIG, new Vec3(6.5, 0, 2.5));
+		owner.hurtServer(helper.getLevel(), helper.getLevel().damageSources().mobAttack(attacker), 1.0F);
+		strength = owner.getEffect(MobEffects.STRENGTH);
+		helper.assertTrue(strength != null && strength.getDuration() == 400, Component.literal("Strength after the hit: " + strength));
+		helper.succeed();
+	}
+
+	/** A spider away from its house gets no house buff. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void spiderAwayFromHomeGetsNoHouseBuff(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider owner = idleSpider(helper, 11.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(owner, cell);
+		HouseRegistry.get(helper.getLevel()).recordKill(owner.getUUID());
+		SpiderHouse.tickHome(owner);
+		helper.assertTrue(!owner.hasEffect(MobEffects.STRENGTH), Component.literal("A spider away from home has the buff"));
+		helper.succeed();
+	}
+
+	/** A spider that kills a mob in the web of its house earns a kill for the house. A spider of another house does not. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 30, structure = ARENA)
+	public void spiderKillInHouseWebCountsForHouse(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider owner = idleSpider(helper, 8.5, 0, 2.5);
+		Spider stranger = idleSpider(helper, 11.5, 0, 2.5);
+		Pig first = trappedPig(helper, owner, 5.5);
+		Pig second = trappedPig(helper, owner, 5.5);
+		for (Pig pig : new Pig[] {first, second}) {
+			pig.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000.0);
+			pig.setHealth(1000.0F);
+		}
+		helper.runAfterDelay(5, () -> {
+			HouseRegistry registry = HouseRegistry.get(helper.getLevel());
+			first.hurtServer(helper.getLevel(), helper.getLevel().damageSources().mobAttack(stranger), 5000.0F);
+			helper.assertTrue(!first.isAlive() && registry.kills(owner.getUUID()) == 0,
+				Component.literal("A spider of another house earned a kill"));
+			second.hurtServer(helper.getLevel(), helper.getLevel().damageSources().mobAttack(owner), 5000.0F);
+			helper.assertTrue(!second.isAlive() && registry.kills(owner.getUUID()) == 1,
+				Component.literal("The house has " + registry.kills(owner.getUUID()) + " kills"));
+			helper.succeed();
+		});
+	}
 }

@@ -59,6 +59,8 @@ public final class ClimbState {
 	public int nextWebTick;
 	/** True if a spawner made the spider. It builds no house. */
 	public boolean spawnerSpawned;
+	/** The kills of the house that the spider holds as an infinite buff. 0 if it holds none. */
+	public int buffKills;
 	/** True if the spider left its house to fight. It flees at a lower health until it is healed at home. */
 	public boolean emboldened;
 	/** True while the flee goal runs: the spider runs to its house or waits in it. */

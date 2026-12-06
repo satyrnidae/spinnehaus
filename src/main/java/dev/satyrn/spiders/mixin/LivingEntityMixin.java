@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import dev.satyrn.spiders.house.HouseTrap;
 import dev.satyrn.spiders.house.SpiderHouse;
 
 @Mixin(LivingEntity.class)
@@ -48,6 +49,14 @@ public abstract class LivingEntityMixin {
 		}
 	}
 
+	/** A spider of a house that kills a mob in the web of the house earns a kill for the house. */
+	@Inject(method = "die", at = @At("HEAD"))
+	private void spiders$creditHouseKill(DamageSource source, CallbackInfo ci) {
+		if ((Object) this instanceof LivingEntity victim && victim.level() instanceof ServerLevel level) {
+			HouseTrap.creditKill(level, victim, source.getEntity());
+		}
+	}
+
 	/** A spider that dies abandons its house. The webs stay, and the registry forgets the house. */
 	@Inject(method = "die", at = @At("HEAD"))
 	private void spiders$abandonHouse(DamageSource source, CallbackInfo ci) {
@@ -62,6 +71,7 @@ public abstract class LivingEntityMixin {
 		CallbackInfoReturnable<Boolean> cir) {
 		if ((Object) this instanceof Spider spider) {
 			SpiderHouse.noteAttacker(spider, source);
+			SpiderHouse.consumeBuff(spider, source);
 		}
 	}
 
