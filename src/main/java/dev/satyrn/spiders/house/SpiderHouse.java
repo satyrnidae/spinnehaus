@@ -145,6 +145,24 @@ public final class SpiderHouse {
 		state.retreat = fled;
 	}
 
+	/** Returns the cell of the house that is the closest to the average of all cells, or null if the spider has no house. */
+	public static BlockPos center(Spider spider) {
+		List<BlockPos> cells = cells(spider);
+		if (cells.isEmpty()) {
+			return null;
+		}
+		double x = 0;
+		double y = 0;
+		double z = 0;
+		for (BlockPos cell : cells) {
+			x += cell.getX() + 0.5;
+			y += cell.getY() + 0.5;
+			z += cell.getZ() + 0.5;
+		}
+		Vec3 mean = new Vec3(x / cells.size(), y / cells.size(), z / cells.size());
+		return cells.stream().min(Comparator.comparingDouble(cell -> Vec3.atCenterOf(cell).distanceToSqr(mean))).orElse(null);
+	}
+
 	/** The number of ticks in a row that a player target makes a spider with a house persistent. */
 	public static final int PERSIST_TARGET_TICKS = 20;
 

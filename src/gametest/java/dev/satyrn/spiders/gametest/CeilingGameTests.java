@@ -2886,6 +2886,51 @@ public class CeilingGameTests {
 			helper.absoluteVec(new Vec3(11.5, 0, 2.5)).z);
 		helper.assertTrue(!goal.canUse(), Component.literal("The spider at its house does not fight a close target"));
 		helper.succeed();
+	/** A house of three cells in a row. The center cell is the second one. */
+	private static Spider hurtSpiderWithRowHouse(GameTestHelper helper, double spiderX) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.4);
+		SpiderHouse.abandon(spider);
+		for (int x = 9; x <= 11; x++) {
+			BlockPos cell = absolute(helper, x, 0, 2);
+			helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+			SpiderHouse.add(spider, cell);
+		}
+		Vec3 at = helper.absoluteVec(new Vec3(spiderX, 0, 2.5));
+		spider.teleportTo(at.x, at.y, at.z);
+		return spider;
+	}
+
+	/** A fleeing spider at its house hides. It fights only when the target is in melee distance of the center of the house. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void hidingSpiderFightsOnlyNearHouseCenter(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithRowHouse(helper, 9.5);
+		Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(6.5, 0, 2.5));
+		pig.setNoAi(true);
+		spider.setTarget(pig);
+		FleeToHouseGoal goal = new FleeToHouseGoal(spider);
+		helper.assertTrue(goal.canUse(), Component.literal("The spider does not hide from a target 4 blocks from the center"));
+		Vec3 near = helper.absoluteVec(new Vec3(8.5, 0, 2.5));
+		pig.teleportTo(near.x, near.y, near.z);
+		helper.assertTrue(!goal.canUse(), Component.literal("The spider hides from a target in melee distance of the center"));
+		helper.succeed();
+	}
+
+	/** A hiding spider walks to the center of its house. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 80, structure = ARENA)
+	public void hidingSpiderMovesToHouseCenter(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithRowHouse(helper, 7.5);
+		Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(4.5, 0, 2.5));
+		pig.setNoAi(true);
+		spider.setTarget(pig);
+		((MobAccessor) spider).spiders$goalSelector().addGoal(2, new FleeToHouseGoal(spider));
+		Vec3 center = helper.absoluteVec(new Vec3(10.5, 0, 2.5));
+		helper.onEachTick(() -> {
+			if (spider.position().distanceTo(center) < 1.0) {
+				helper.succeed();
+			}
+		});
 	}
 
 	@SuppressWarnings("unused")
