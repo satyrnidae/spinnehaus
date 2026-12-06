@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.DoubleSupplier;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -20,6 +19,8 @@ import dev.satyrn.spiders.Climber;
 public class IdleWebGoal extends Goal {
 	/** The number of cells, from the center of the ovoid outward, that the next web may take. */
 	private static final int NEXT_CHOICES = 3;
+	/** A new web must touch this many solid blocks or webs of the house. */
+	private static final int MIN_SUPPORTS = 2;
 
 	private final Spider spider;
 	private final DoubleSupplier chance;
@@ -118,17 +119,9 @@ public class IdleWebGoal extends Goal {
 		return state.canBeReplaced() && state.getFluidState().isEmpty() && !state.is(Blocks.COBWEB);
 	}
 
-	/** Returns true if the cell touches a solid block or a web of the house. */
+	/** Returns true if the cell has two supports. A web must not float. */
 	private boolean anchored(ServerLevel level, BlockPos pos, List<BlockPos> house) {
-		if (SpiderHouse.solidSides(level, pos) >= 1) {
-			return true;
-		}
-		for (Direction d : Direction.values()) {
-			if (house.contains(pos.relative(d))) {
-				return true;
-			}
-		}
-		return false;
+		return SpiderHouse.supports(level, pos, house) >= MIN_SUPPORTS;
 	}
 
 	@Override

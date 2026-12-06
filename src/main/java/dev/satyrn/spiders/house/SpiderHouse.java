@@ -400,6 +400,18 @@ public final class SpiderHouse {
 		return cells;
 	}
 
+	/** Returns the number of sides of a cell that are solid or hold a web of the house. A new web needs at least two. */
+	public static int supports(BlockGetter level, BlockPos pos, List<BlockPos> house) {
+		int count = 0;
+		for (Direction d : Direction.values()) {
+			BlockPos side = pos.relative(d);
+			if (level.getBlockState(side).isFaceSturdy(level, side, d.getOpposite()) || house.contains(side)) {
+				count++;
+			}
+		}
+		return count;
+	}
+
 	/** Returns the number of solid sides of a cell. */
 	public static int solidSides(BlockGetter level, BlockPos pos) {
 		int count = 0;

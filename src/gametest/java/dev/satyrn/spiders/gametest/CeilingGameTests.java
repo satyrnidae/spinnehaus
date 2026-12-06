@@ -2238,6 +2238,27 @@ public class CeilingGameTests {
 		helper.succeed();
 	}
 
+	/** A house web needs two supports. A support is a solid side or a web of the house. A web in open air has none. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void houseWebNeedsTwoSupports(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		BlockPos corner = absolute(helper, 2, 2, 2);
+		List<BlockPos> house = List.of(corner);
+		// Under the corner web and next to the wall: the wall and the web support it.
+		helper.assertTrue(SpiderHouse.supports(helper.getLevel(), absolute(helper, 2, 1, 2), house) == 2,
+			Component.literal("A cell at a wall and a web has " + SpiderHouse.supports(helper.getLevel(), absolute(helper, 2, 1, 2), house) + " supports"));
+		// Next to the corner web in open air under the ceiling: the ceiling and the web support it.
+		helper.assertTrue(SpiderHouse.supports(helper.getLevel(), absolute(helper, 1, 2, 2), house) == 2,
+			Component.literal("A cell at the ceiling and a web does not have two supports"));
+		// In open air next to no web and no wall.
+		helper.assertTrue(SpiderHouse.supports(helper.getLevel(), absolute(helper, 1, 1, 2), house) == 0,
+			Component.literal("A cell in open air has supports"));
+		helper.assertTrue(SpiderHouse.supports(helper.getLevel(), absolute(helper, 1, 1, 2), List.of(absolute(helper, 1, 2, 2))) == 1,
+			Component.literal("A cell that hangs under one web has more than one support"));
+		helper.succeed();
+	}
+
 	/** A house of a dead spider is abandoned. A spider without a house claims it. */
 	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
