@@ -6,7 +6,17 @@
 	"environment": "*",
 	"entrypoints": {
 		"fabric-gametest": [
-			"dev.satyrn.spiders.gametest.CeilingGameTests"
+			"dev.satyrn.spiders.gametest.ClimbingGameTests",
+			"dev.satyrn.spiders.gametest.TargetGameTests",
+			"dev.satyrn.spiders.gametest.PathGameTests",
+			"dev.satyrn.spiders.gametest.JumpGameTests",
+			"dev.satyrn.spiders.gametest.SpawnGameTests",
+			"dev.satyrn.spiders.gametest.StrollGameTests",
+			"dev.satyrn.spiders.gametest.WebThrowGameTests",
+			"dev.satyrn.spiders.gametest.HouseGameTests",
+			"dev.satyrn.spiders.gametest.HouseBehaviorGameTests",
+			"dev.satyrn.spiders.gametest.HouseTrapGameTests",
+			"dev.satyrn.spiders.gametest.PounceGameTests"
 		],
 		"fabric-client-gametest": [
 			"dev.satyrn.spiders.gametest.ClimbClientTest",

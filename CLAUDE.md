@@ -19,7 +19,7 @@ The original Forge source is available as an extra working directory at `D:\TheC
 
 - Game tests run in parallel. A test must not change the shared static `SpidersConfig`.
 - To run one game test, filter the `runGametest` output. Strip ANSI colors before grepping the log.
-- Game tests are in `src/gametest/java/.../gametest/` (`CeilingGameTests` holds the server tests; `*ClientTest` hold the scenes).
+- Game tests are in `src/gametest/java/.../gametest/` (`*GameTests` bundles hold the server tests, with shared helpers in `GameTestSupport`; `*ClientTest` hold the scenes).
 - JUnit tests are in `src/test/java/`. They hold pure logic (spawn curve, web, client store).
 
 ## Architecture
