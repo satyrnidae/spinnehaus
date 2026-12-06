@@ -94,6 +94,10 @@ public final class SpidersConfig {
 		public double exclusionRadius = 8.0;
 		/** A spider with a house runs one in this many despawn checks. A higher value means a slower despawn. */
 		public int despawnSlowdown = 4;
+		/** A spider without a house claims an abandoned house with a cell within this distance, in blocks. */
+		public double claimRadius = 16.0;
+		/** An abandoned house that nobody claims is deleted this many ticks after the abandonment. */
+		public int abandonedTicks = 24000;
 		/** The shortest time in ticks that a spider rests at its house after a return. */
 		public int restMinTicks = 200;
 		/** The longest time in ticks that a spider rests at its house after a return. */

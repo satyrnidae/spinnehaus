@@ -1,8 +1,12 @@
 // Saved registry of the spider houses of a world. It maps the id of a spider to the cells of its house.
-// A spider reads it to keep its house away from the house of another spider.
+// A house is active, abandoned, or deleted. An active house has an owner and no other spider may claim it. The death or
+// despawn of the owner abandons the house. A spider without a house may claim an abandoned house. The registry deletes an
+// abandoned house, and its webs, when nobody claims it in time. Social spiders may share an active house. Each member has
+// its own entry with the same cells.
 package dev.satyrn.spiders.house;
 
 import com.mojang.serialization.Codec;
+import dev.satyrn.spiders.SpidersConfig;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,10 +24,16 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
 public class HouseRegistry extends SavedData {
-	public record Entry(UUID owner, List<BlockPos> cells) {
+	/** The value of abandonedAt for an active house. */
+	private static final long ACTIVE = -1L;
+
+	/** The abandonedAt value is the game time of the abandonment, or -1 for an active house. */
+	public record Entry(UUID owner, List<BlockPos> cells, long abandonedAt, boolean social) {
 		public static final Codec<Entry> CODEC = RecordCodecBuilder.create(i -> i.group(
 			UUIDUtil.CODEC.fieldOf("owner").forGetter(Entry::owner),
-			BlockPos.CODEC.listOf().fieldOf("cells").forGetter(Entry::cells)).apply(i, Entry::new));
+			BlockPos.CODEC.listOf().fieldOf("cells").forGetter(Entry::cells),
+			Codec.LONG.optionalFieldOf("abandoned", ACTIVE).forGetter(Entry::abandonedAt),
+			Codec.BOOL.optionalFieldOf("social", false).forGetter(Entry::social)).apply(i, Entry::new));
 	}
 
 	public static final Codec<HouseRegistry> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -32,14 +42,14 @@ public class HouseRegistry extends SavedData {
 		Identifier.fromNamespaceAndPath("spiders", "house_registry"), HouseRegistry::new, CODEC,
 		DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
 
-	private final Map<UUID, List<BlockPos>> houses = new HashMap<>();
+	private final Map<UUID, Entry> houses = new HashMap<>();
 
 	public HouseRegistry() {
 	}
 
 	public HouseRegistry(List<Entry> entries) {
 		for (Entry entry : entries) {
-			this.houses.put(entry.owner(), List.copyOf(entry.cells()));
+			this.houses.put(entry.owner(), new Entry(entry.owner(), List.copyOf(entry.cells()), entry.abandonedAt(), entry.social()));
 		}
 	}
 
@@ -48,27 +58,137 @@ public class HouseRegistry extends SavedData {
 	}
 
 	public List<Entry> entries() {
-		List<Entry> list = new ArrayList<>(this.houses.size());
-		this.houses.forEach((owner, cells) -> list.add(new Entry(owner, cells)));
-		return list;
+		return new ArrayList<>(this.houses.values());
 	}
 
-	/** Sets the cells of the house of the owner. An empty list removes the house. */
+	/** Sets the cells of the active house of the owner. An empty list removes the house. */
 	public void set(UUID owner, List<BlockPos> cells) {
-		List<BlockPos> previous = cells.isEmpty() ? this.houses.remove(owner) : this.houses.put(owner, List.copyOf(cells));
-		if (previous != null && !previous.equals(cells) || previous == null && !cells.isEmpty()) {
+		this.set(owner, cells, false);
+	}
+
+	/** Sets the cells of the active house of the owner. A social owner may share the house. */
+	public void set(UUID owner, List<BlockPos> cells, boolean social) {
+		Entry previous = cells.isEmpty() ? this.houses.remove(owner)
+			: this.houses.put(owner, new Entry(owner, List.copyOf(cells), ACTIVE, social));
+		if (previous != null && (!previous.cells().equals(cells) || previous.abandonedAt() != ACTIVE
+			|| previous.social() != social) || previous == null && !cells.isEmpty()) {
+			this.setDirty();
+		}
+	}
+
+	/**
+	 * Lets a social owner join the nearest active social house of another owner with a cell within the radius of the
+	 * position. The new member gets the cells of that house. Returns the cells, or null if no house is in range.
+	 */
+	public List<BlockPos> join(UUID joiner, BlockPos pos, double radius) {
+		double limit = radius * radius;
+		Entry best = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (Entry entry : this.houses.values()) {
+			if (entry.abandonedAt() != ACTIVE || !entry.social() || entry.owner().equals(joiner)) {
+				continue;
+			}
+			for (BlockPos cell : entry.cells()) {
+				double distance = cell.distSqr(pos);
+				if (distance <= limit && distance < bestDistance) {
+					best = entry;
+					bestDistance = distance;
+				}
+			}
+		}
+		if (best == null) {
+			return null;
+		}
+		this.houses.put(joiner, new Entry(joiner, best.cells(), ACTIVE, true));
+		this.setDirty();
+		return best.cells();
+	}
+
+	/** Returns true if an active house of another owner has the cell. */
+	private boolean sharedByOther(UUID owner, BlockPos cell) {
+		return this.houses.values().stream().anyMatch(
+			entry -> entry.abandonedAt() == ACTIVE && !entry.owner().equals(owner) && entry.cells().contains(cell));
+	}
+
+	/** Marks the house of the owner as abandoned at the game time. The first abandonment time stays. */
+	public void abandon(UUID owner, long gameTime) {
+		Entry entry = this.houses.get(owner);
+		if (entry != null && entry.abandonedAt() == ACTIVE) {
+			if (entry.cells().stream().anyMatch(cell -> this.sharedByOther(owner, cell))) {
+				// Another member still uses the house. The member that left only drops out.
+				this.houses.remove(owner);
+			} else {
+				this.houses.put(owner, new Entry(owner, entry.cells(), gameTime, entry.social()));
+			}
+			this.setDirty();
+		}
+	}
+
+	/**
+	 * Gives the nearest abandoned house with a cell within the radius of the position to the new owner. The house becomes
+	 * active. Returns the cells, or null if no abandoned house is in range.
+	 */
+	public List<BlockPos> claim(UUID newOwner, BlockPos pos, double radius) {
+		double limit = radius * radius;
+		Entry best = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (Entry entry : this.houses.values()) {
+			if (entry.abandonedAt() == ACTIVE) {
+				continue;
+			}
+			for (BlockPos cell : entry.cells()) {
+				double distance = cell.distSqr(pos);
+				if (distance <= limit && distance < bestDistance) {
+					best = entry;
+					bestDistance = distance;
+				}
+			}
+		}
+		if (best == null) {
+			return null;
+		}
+		this.houses.remove(best.owner());
+		this.houses.put(newOwner, new Entry(newOwner, best.cells(), ACTIVE, best.social()));
+		this.setDirty();
+		return best.cells();
+	}
+
+	/**
+	 * Deletes the abandoned houses that nobody claimed in time. The webs of the house go with it. A house with a cell in an
+	 * unloaded chunk stays until the chunk loads, so no web stays behind.
+	 */
+	public void expire(ServerLevel level) {
+		Iterator<Entry> it = this.houses.values().iterator();
+		while (it.hasNext()) {
+			Entry entry = it.next();
+			if (entry.abandonedAt() == ACTIVE || level.getGameTime() - entry.abandonedAt() < SpidersConfig.house.abandonedTicks
+				|| entry.cells().stream().anyMatch(cell -> !level.hasChunkAt(cell))) {
+				continue;
+			}
+			for (BlockPos cell : entry.cells()) {
+				if (level.getBlockState(cell).is(Blocks.COBWEB) && !this.sharedByOther(entry.owner(), cell)) {
+					level.setBlockAndUpdate(cell, Blocks.AIR.defaultBlockState());
+				}
+			}
+			it.remove();
 			this.setDirty();
 		}
 	}
 
 	/** Returns true if a house of another owner has a cell within the radius of the position. */
 	public boolean claimedNear(BlockPos pos, UUID except, double radius) {
+		return this.claimedNear(pos, except, radius, false);
+	}
+
+	/** Same as above. If ignoreSocial is true, a social house does not count, because a social spider may share it. */
+	public boolean claimedNear(BlockPos pos, UUID except, double radius, boolean ignoreSocial) {
 		double limit = radius * radius;
-		for (Map.Entry<UUID, List<BlockPos>> house : this.houses.entrySet()) {
-			if (house.getKey().equals(except)) {
+		for (Entry house : this.houses.values()) {
+			// An abandoned house is free to claim. It does not keep a new house away.
+			if (house.owner().equals(except) || house.abandonedAt() != ACTIVE || ignoreSocial && house.social()) {
 				continue;
 			}
-			for (BlockPos cell : house.getValue()) {
+			for (BlockPos cell : house.cells()) {
 				if (cell.distSqr(pos) <= limit) {
 					return true;
 				}
@@ -82,10 +202,10 @@ public class HouseRegistry extends SavedData {
 	 * frees the claim when the webs are gone. A cell in an unloaded chunk counts as a web.
 	 */
 	public void prune(ServerLevel level) {
-		Iterator<Map.Entry<UUID, List<BlockPos>>> it = this.houses.entrySet().iterator();
+		Iterator<Entry> it = this.houses.values().iterator();
 		while (it.hasNext()) {
 			boolean any = false;
-			for (BlockPos cell : it.next().getValue()) {
+			for (BlockPos cell : it.next().cells()) {
 				if (!level.hasChunkAt(cell) || level.getBlockState(cell).is(Blocks.COBWEB)) {
 					any = true;
 					break;

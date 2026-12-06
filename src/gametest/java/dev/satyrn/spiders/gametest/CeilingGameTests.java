@@ -2162,6 +2162,197 @@ public class CeilingGameTests {
 		helper.succeed();
 	}
 
+	private static CaveSpider caveSpider(GameTestHelper helper, double x, double y, double z) {
+		CaveSpider spider = helper.spawn(EntityTypes.CAVE_SPIDER, new Vec3(x, y, z));
+		((MobAccessor) spider).spiders$goalSelector().removeAllGoals(goal -> true);
+		((MobAccessor) spider).spiders$targetSelector().removeAllGoals(goal -> true);
+		return spider;
+	}
+
+	/** The social_spiders tag lists the cave spider and not the spider. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void socialSpidersTagListsCaveSpider(GameTestHelper helper) {
+		helper.assertTrue(SpiderHouse.isSocial(caveSpider(helper, 8.5, 0, 2.5)), Component.literal("A cave spider is not social"));
+		helper.assertTrue(!SpiderHouse.isSocial(idleSpider(helper, 6.5, 0, 2.5)), Component.literal("A spider is social"));
+		helper.succeed();
+	}
+
+	/** A cave spider without a house joins the house of another cave spider. A spider does not. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void caveSpidersShareHome(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		CaveSpider first = caveSpider(helper, 2.5, 0, 2.5);
+		CaveSpider second = caveSpider(helper, 4.5, 0, 2.5);
+		Spider plain = idleSpider(helper, 6.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(first, cell);
+		helper.assertTrue(!SpiderHouse.joinShared(helper.getLevel(), plain), Component.literal("A spider joined a cave spider house"));
+		helper.assertTrue(SpiderHouse.crowded(helper.getLevel(), plain, cell), Component.literal("A cave spider house does not keep a spider away"));
+		helper.assertTrue(SpiderHouse.joinShared(helper.getLevel(), second), Component.literal("The cave spider did not join"));
+		helper.assertTrue(SpiderHouse.cells(second).equals(List.of(cell)), Component.literal("The house is " + SpiderHouse.cells(second)));
+		helper.assertTrue(!SpiderHouse.crowded(helper.getLevel(), second, cell), Component.literal("A shared house crowds its member"));
+		helper.succeed();
+	}
+
+	/** A cave spider joins a house that is in use before it claims an abandoned house. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void caveSpiderPrefersSharedHouseOverAbandoned(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		CaveSpider first = caveSpider(helper, 2.5, 0, 2.5);
+		CaveSpider joiner = caveSpider(helper, 4.5, 0, 2.5);
+		BlockPos shared = absolute(helper, 2, 2, 2);
+		BlockPos old = absolute(helper, 5, 2, 2);
+		helper.getLevel().setBlockAndUpdate(shared, Blocks.COBWEB.defaultBlockState());
+		helper.getLevel().setBlockAndUpdate(old, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(first, shared);
+		UUID gone = UUID.randomUUID();
+		HouseRegistry registry = HouseRegistry.get(helper.getLevel());
+		registry.set(gone, List.of(old));
+		registry.abandon(gone, helper.getLevel().getGameTime());
+		helper.assertTrue(SpiderHouse.joinOrClaim(helper.getLevel(), joiner), Component.literal("The cave spider found no house"));
+		helper.assertTrue(SpiderHouse.cells(joiner).equals(List.of(shared)), Component.literal("The house is " + SpiderHouse.cells(joiner)));
+		helper.succeed();
+	}
+
+	/** A shared house stays active when one member dies. Its webs stay after the timeout. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void sharedHouseSurvivesOneMember(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		CaveSpider first = caveSpider(helper, 2.5, 0, 2.5);
+		CaveSpider second = caveSpider(helper, 4.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(first, cell);
+		SpiderHouse.joinShared(helper.getLevel(), second);
+		first.kill(helper.getLevel());
+		HouseRegistry registry = HouseRegistry.get(helper.getLevel());
+		helper.assertTrue(registry.claim(UUID.randomUUID(), cell, 8.0) == null, Component.literal("A shared house became claimable"));
+		helper.assertTrue(registry.claimedNear(cell, UUID.randomUUID(), 1.0), Component.literal("The shared house lost its claim"));
+		second.kill(helper.getLevel());
+		helper.assertTrue(registry.claim(UUID.randomUUID(), cell, 8.0) != null, Component.literal("The house was not abandoned with the last member"));
+		helper.succeed();
+	}
+
+	/** A house of a dead spider is abandoned. A spider without a house claims it. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void homelessSpiderClaimsAbandonedHouse(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider owner = idleSpider(helper, 2.5, 0, 2.5);
+		Spider heir = idleSpider(helper, 4.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(owner, cell);
+		helper.assertTrue(!SpiderHouse.claimAbandoned(helper.getLevel(), heir), Component.literal("A spider claimed an active house"));
+		owner.kill(helper.getLevel());
+		helper.assertTrue(SpiderHouse.claimAbandoned(helper.getLevel(), heir), Component.literal("The spider did not claim the abandoned house"));
+		helper.assertTrue(SpiderHouse.cells(heir).equals(List.of(cell)), Component.literal("The house is " + SpiderHouse.cells(heir)));
+		Spider third = idleSpider(helper, 6.5, 0, 2.5);
+		helper.assertTrue(!SpiderHouse.claimAbandoned(helper.getLevel(), third), Component.literal("A claimed house was claimed twice"));
+		helper.assertTrue(HouseRegistry.get(helper.getLevel()).claimedNear(cell, third.getUUID(), 1.0),
+			Component.literal("The claimed house is not active"));
+		helper.succeed();
+	}
+
+	/** A spider that has a house claims no other house. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void housedSpiderClaimsNoAbandonedHouse(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider owner = idleSpider(helper, 2.5, 0, 2.5);
+		Spider housed = idleSpider(helper, 4.5, 0, 2.5);
+		BlockPos old = absolute(helper, 2, 2, 2);
+		BlockPos mine = absolute(helper, 8, 2, 2);
+		helper.getLevel().setBlockAndUpdate(old, Blocks.COBWEB.defaultBlockState());
+		helper.getLevel().setBlockAndUpdate(mine, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(owner, old);
+		SpiderHouse.add(housed, mine);
+		owner.kill(helper.getLevel());
+		helper.assertTrue(!SpiderHouse.claimAbandoned(helper.getLevel(), housed), Component.literal("A housed spider claimed a house"));
+		helper.succeed();
+	}
+
+	/** An abandoned house far from the spider is not claimed. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void farAbandonedHouseIsNotClaimed(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		UUID gone = UUID.randomUUID();
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		HouseRegistry registry = HouseRegistry.get(helper.getLevel());
+		registry.set(gone, List.of(cell));
+		registry.abandon(gone, helper.getLevel().getGameTime());
+		helper.assertTrue(registry.claim(UUID.randomUUID(), cell.offset(40, 0, 0), SpidersConfig.house.claimRadius) == null,
+			Component.literal("A far house was claimed"));
+		helper.assertTrue(registry.claim(UUID.randomUUID(), cell.offset(5, 0, 0), SpidersConfig.house.claimRadius) != null,
+			Component.literal("A near house was not claimed"));
+		helper.succeed();
+	}
+
+	/** A spider without a house that rests near an abandoned house claims it and builds no new web. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 60, structure = ARENA)
+	public void restingSpiderClaimsInsteadOfBuilding(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		UUID gone = UUID.randomUUID();
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		HouseRegistry registry = HouseRegistry.get(helper.getLevel());
+		registry.set(gone, List.of(cell));
+		registry.abandon(gone, helper.getLevel().getGameTime());
+		Spider spider = houseSpider(helper, 2.5, 2.0, 2.5);
+		helper.runAfterDelay(40, () -> {
+			helper.assertTrue(SpiderHouse.cells(spider).equals(List.of(cell)), Component.literal("The house is " + SpiderHouse.cells(spider)));
+			helper.succeed();
+		});
+	}
+
+	/** An abandoned house is deleted 24000 ticks after the abandonment. The webs go with it. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void abandonedHouseIsDeletedAfterTimeout(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		UUID old = UUID.randomUUID();
+		UUID fresh = UUID.randomUUID();
+		BlockPos oldCell = absolute(helper, 2, 2, 2);
+		BlockPos freshCell = absolute(helper, 8, 2, 2);
+		helper.getLevel().setBlockAndUpdate(oldCell, Blocks.COBWEB.defaultBlockState());
+		helper.getLevel().setBlockAndUpdate(freshCell, Blocks.COBWEB.defaultBlockState());
+		HouseRegistry registry = HouseRegistry.get(helper.getLevel());
+		registry.set(old, List.of(oldCell));
+		registry.set(fresh, List.of(freshCell));
+		long now = helper.getLevel().getGameTime();
+		registry.abandon(old, now - 24000);
+		registry.abandon(fresh, now - 23000);
+		registry.expire(helper.getLevel());
+		helper.assertTrue(helper.getLevel().getBlockState(oldCell).isAir(), Component.literal("The old web stays"));
+		helper.assertTrue(registry.claim(UUID.randomUUID(), oldCell, 4.0) == null, Component.literal("The old house is still claimable"));
+		helper.assertTrue(helper.getLevel().getBlockState(freshCell).is(Blocks.COBWEB), Component.literal("The new web is gone"));
+		helper.assertTrue(registry.claim(UUID.randomUUID(), freshCell, 4.0) != null, Component.literal("The new house is gone"));
+		helper.succeed();
+	}
+
+	/** The time of the abandonment survives a save. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void abandonedHouseSurvivesSaveAndLoad(GameTestHelper helper) {
+		UUID owner = UUID.randomUUID();
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		HouseRegistry saved = new HouseRegistry();
+		saved.set(owner, List.of(cell));
+		saved.abandon(owner, 123L);
+		Tag tag = HouseRegistry.CODEC.encodeStart(NbtOps.INSTANCE, saved).getOrThrow();
+		HouseRegistry loaded = HouseRegistry.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow();
+		helper.assertTrue(!loaded.claimedNear(cell, UUID.randomUUID(), 1.0), Component.literal("The loaded house is active"));
+		helper.assertTrue(loaded.claim(UUID.randomUUID(), cell, 1.0) != null, Component.literal("The loaded house is not claimable"));
+		helper.succeed();
+	}
+
 	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void registrySurvivesSaveAndLoad(GameTestHelper helper) {
@@ -2519,6 +2710,8 @@ public class CeilingGameTests {
 			});
 		}
 		helper.runAfterDelay(45, helper::succeed);
+	}
+
 	/** A spider uses the surface stroll goal in place of the vanilla stroll goal. */
 	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
@@ -2886,6 +3079,8 @@ public class CeilingGameTests {
 			helper.absoluteVec(new Vec3(11.5, 0, 2.5)).z);
 		helper.assertTrue(!goal.canUse(), Component.literal("The spider at its house does not fight a close target"));
 		helper.succeed();
+	}
+
 	/** A house of three cells in a row. The center cell is the second one. */
 	private static Spider hurtSpiderWithRowHouse(GameTestHelper helper, double spiderX) {
 		Spider spider = hurtSpiderWithHouse(helper, 0.4);

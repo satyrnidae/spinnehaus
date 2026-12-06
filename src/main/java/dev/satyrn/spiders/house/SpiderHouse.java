@@ -10,6 +10,9 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -39,6 +42,9 @@ public final class SpiderHouse {
 	public static final MemoryModuleType<List<BlockPos>> HOUSE = new MemoryModuleType<>(Optional.of(BlockPos.CODEC.listOf()));
 
 	/** The tag of the brain. Vanilla mobs with a brain, such as allays and villagers, use the same tag. */
+	/** The entity types that share houses with each other. A data pack may change the tag. */
+	private static final TagKey<EntityType<?>> SOCIAL_SPIDERS = TagKey.create(Registries.ENTITY_TYPE,
+		Identifier.fromNamespaceAndPath("spiders", "social_spiders"));
 	/** The distance from the center of the body to the face, in blocks. */
 	private static final double FACE_DISTANCE = 0.45;
 	/** The distance from a broken web in which a spider notices it, in blocks. */
@@ -80,14 +86,60 @@ public final class SpiderHouse {
 	/** Copies the cells of the house to the registry of the world. */
 	private static void syncRegistry(Spider spider, List<BlockPos> cells) {
 		if (spider.level() instanceof ServerLevel level) {
-			HouseRegistry.get(level).set(spider.getUUID(), cells);
+			HouseRegistry.get(level).set(spider.getUUID(), cells, isSocial(spider));
 		}
 	}
 
-	/** Called when a spider dies. The webs stay, but the house has no owner, so the registry forgets it. */
+	/**
+	 * Called when a spider dies or despawns. The webs stay and the house has no owner. The registry marks it as abandoned,
+	 * so a spider without a house may claim it. It is deleted after a time if nobody does.
+	 */
 	public static void abandon(Spider spider) {
 		brain(spider).eraseMemory(HOUSE);
-		syncRegistry(spider, List.of());
+		if (spider.level() instanceof ServerLevel level) {
+			HouseRegistry.get(level).abandon(spider.getUUID(), level.getGameTime());
+		}
+	}
+
+	/** Returns true if the spider is of an entity type in the social_spiders tag. Such spiders share houses. */
+	public static boolean isSocial(Spider spider) {
+		return spider.is(SOCIAL_SPIDERS);
+	}
+
+	/** Lets a social spider without a house join the active house of another social spider. Returns true if it joined. */
+	public static boolean joinShared(ServerLevel level, Spider spider) {
+		if (!isSocial(spider) || !cells(spider).isEmpty()) {
+			return false;
+		}
+		List<BlockPos> cells = HouseRegistry.get(level).join(spider.getUUID(), spider.blockPosition(),
+			SpidersConfig.house.claimRadius);
+		if (cells == null) {
+			return false;
+		}
+		brain(spider).setMemory(HOUSE, List.copyOf(cells));
+		return true;
+	}
+
+	/** A spider without a house takes a house. A social spider prefers a shared house to an abandoned one. */
+	public static boolean joinOrClaim(ServerLevel level, Spider spider) {
+		return joinShared(level, spider) || claimAbandoned(level, spider);
+	}
+
+	/**
+	 * Gives the nearest abandoned house in range to a spider that has no house. Returns true if the spider claimed one.
+	 * A spider that has a house claims nothing.
+	 */
+	public static boolean claimAbandoned(ServerLevel level, Spider spider) {
+		if (!cells(spider).isEmpty()) {
+			return false;
+		}
+		List<BlockPos> cells = HouseRegistry.get(level).claim(spider.getUUID(), spider.blockPosition(),
+			SpidersConfig.house.claimRadius);
+		if (cells == null) {
+			return false;
+		}
+		setCells(spider, cells);
+		return true;
 	}
 
 	/**
@@ -96,7 +148,7 @@ public final class SpiderHouse {
 	 */
 	public static boolean crowded(ServerLevel level, Spider spider, BlockPos pos) {
 		HouseRegistry registry = HouseRegistry.get(level);
-		return registry.claimedNear(pos, spider.getUUID(), SpidersConfig.house.exclusionRadius);
+		return registry.claimedNear(pos, spider.getUUID(), SpidersConfig.house.exclusionRadius, isSocial(spider));
 	}
 
 	/** Adds a cell to the house, unless the house is full or already has the cell. */

@@ -9,6 +9,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import dev.satyrn.spiders.house.HouseRegistry;
 import dev.satyrn.spiders.house.SpiderHouse;
 import dev.satyrn.spiders.web.WebDecay;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -17,12 +18,21 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 
 public class SpidersMod implements ModInitializer {
+	/** The time in ticks between two checks for expired houses. */
+	private static final int EXPIRE_INTERVAL = 200;
+
 	@Override
 	public void onInitialize() {
 		SpidersConfig.load();
 		SpiderHouse.register();
 		ServerTickEvents.END_LEVEL_TICK.register(
 			level -> WebDecay.get(level).tick(level));
+		// The registry deletes the abandoned houses that nobody claimed. It needs no check in each tick.
+		ServerTickEvents.END_LEVEL_TICK.register(level -> {
+			if (level.getGameTime() % EXPIRE_INTERVAL == 0) {
+				HouseRegistry.get(level).expire(level);
+			}
+		});
 		PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, entity) -> {
 			if (state.is(Blocks.COBWEB)
 				&& level instanceof ServerLevel server) {

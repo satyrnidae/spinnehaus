@@ -58,6 +58,10 @@ public class IdleWebGoal extends Goal {
 		if (house.size() >= SpidersConfig.house.maxCells) {
 			return false;
 		}
+		if (house.isEmpty() && SpiderHouse.joinOrClaim(level, this.spider)) {
+			// A shared or abandoned house in range takes the place of a new house.
+			return true;
+		}
 		BlockPos near = SpiderHouse.nearest(this.spider);
 		List<BlockPos> candidates = new ArrayList<>();
 		if (house.isEmpty()) {
