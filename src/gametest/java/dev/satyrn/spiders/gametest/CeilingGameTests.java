@@ -1654,7 +1654,29 @@ public class CeilingGameTests {
 		SpiderWebs.land(helper.getLevel(), spider, new EntityHitResult(pig));
 		helper.assertTrue(pig.hasEffect(MobEffects.WEAVING), Component.literal("No weaving"));
 		helper.assertTrue(pig.hasEffect(MobEffects.SLOWNESS), Component.literal("No slowness"));
-		helper.assertTrue(hasWeb(helper, 8, 0, 2, 8, 0, 2), Component.literal("No web in the cell of the target"));
+		helper.succeed();
+	}
+
+	/** A web on an entity puts two cobwebs on the ground around it, like the weaving effect at a death. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void webOnEntityPlacesTwoCobwebsOnTheGround(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		Pig pig = webTarget(helper, 8.5);
+		SpiderWebs.land(helper.getLevel(), spider, new EntityHitResult(pig));
+		int count = 0;
+		for (int x = 7; x <= 9; x++) {
+			for (int y = -1; y <= 1; y++) {
+				for (int z = 1; z <= 3; z++) {
+					if (hasWeb(helper, x, y, z, x, y, z)) {
+						count++;
+						helper.assertTrue(y == 0, Component.literal("A web is not on the ground: y " + y));
+					}
+				}
+			}
+		}
+		helper.assertTrue(count == 2, Component.literal("The attack placed " + count + " cobwebs"));
 		helper.succeed();
 	}
 

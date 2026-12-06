@@ -23,11 +23,15 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
 import net.minecraft.core.Direction;
 
 public final class SpiderWebs {
-	/** The largest number of cells that a web on an entity fills, along each axis. */
-	private static final int MAX_ENTITY_CELLS = 3;
+	/** The largest number of cobwebs that a web on an entity places. */
+	private static final int MAX_ENTITY_WEBS = 2;
 
 	private SpiderWebs() {
 	}
@@ -89,7 +93,7 @@ public final class SpiderWebs {
 	}
 
 	/**
-	 * Places the web of a landed projectile. An entity gets the effects and a web in each free cell of its box. A block hit
+	 * Places the web of a landed projectile. An entity gets the effects and up to two cobwebs on the ground around it. A block hit
 	 * gets a web in the first free cell of the cell of the hit and its 6 neighbors.
 	 */
 	public static void land(ServerLevel level, Entity owner, HitResult hit) {
@@ -103,15 +107,7 @@ public final class SpiderWebs {
 				living.addEffect(new MobEffectInstance(MobEffects.WEAVING, ticks, 0));
 				living.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, ticks, 0));
 			}
-			AABB box = entity.getBoundingBox();
-			BlockPos feet = entity.blockPosition();
-			for (int x = Math.max(floor(box.minX), feet.getX() - 1); x <= Math.min(floor(box.maxX), feet.getX() + 1); x++) {
-				for (int z = Math.max(floor(box.minZ), feet.getZ() - 1); z <= Math.min(floor(box.maxZ), feet.getZ() + 1); z++) {
-					for (int y = floor(box.minY); y <= Math.min(floor(box.maxY), floor(box.minY) + MAX_ENTITY_CELLS - 1); y++) {
-						place(level, new BlockPos(x, y, z));
-					}
-				}
-			}
+			placeAround(level, entity.blockPosition());
 		} else if (hit instanceof BlockHitResult blockHit) {
 			Vec3 at = blockHit.getLocation();
 			BlockPos center = blockHit.getType() == HitResult.Type.MISS ? BlockPos.containing(at)
@@ -127,8 +123,23 @@ public final class SpiderWebs {
 		}
 	}
 
-	private static int floor(double value) {
-		return (int) Math.floor(value);
+	/**
+	 * Puts up to two cobwebs on the ground in the cube of 3 cells around the position. This works like the cobwebs of the
+	 * Weaving effect when its bearer dies. A cell counts if it is free and has a solid block under it.
+	 */
+	private static void placeAround(ServerLevel level, BlockPos center) {
+		List<BlockPos> cells = new ArrayList<>();
+		BlockPos.betweenClosed(center.offset(-1, -1, -1), center.offset(1, 1, 1)).forEach(pos -> cells.add(pos.immutable()));
+		Collections.shuffle(cells, new Random(level.getRandom().nextLong()));
+		int placed = 0;
+		for (BlockPos pos : cells) {
+			BlockPos below = pos.below();
+			if (level.getBlockState(below).isFaceSturdy(level, below, Direction.UP) && place(level, pos)) {
+				if (++placed >= MAX_ENTITY_WEBS) {
+					return;
+				}
+			}
+		}
 	}
 
 	/** Puts a web in the cell if the cell is free and no living entity is in it. A block hit must not trap a mob. */
