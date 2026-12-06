@@ -10,17 +10,25 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.monster.spider.Spider;
+import dev.satyrn.spiders.client.ClientClimbStore;
+import dev.satyrn.spiders.client.ClimbRenderData;
+import dev.satyrn.spiders.climb.Orientation;
+import dev.satyrn.spiders.net.ClimbSync;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.AABB;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class ClimbClientTest implements FabricClientGameTest {
-	private static final net.minecraft.world.phys.AABB ARENA = new net.minecraft.world.phys.AABB(-40, 90, -40, 40, 130, 40);
+	private static final AABB ARENA = new AABB(-40, 90, -40, 40, 130, 40);
 	private static volatile boolean strafing;
 	private static volatile float wallLegSpeed;
 	private static volatile int wallSamples;
 	private static volatile float maxHeadingJump;
-	private static org.joml.Vector3f lastHeading;
+	private static Vector3f lastHeading;
 	private static volatile float oldMaxHeadingJump;
-	private static org.joml.Vector3f lastOldHeading;
+	private static Vector3f lastOldHeading;
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
@@ -38,20 +46,20 @@ public final class ClimbClientTest implements FabricClientGameTest {
 			}
 			for (Spider spider : client.level.getEntitiesOfClass(Spider.class, ARENA)) {
 				// The rendered heading must not jump between two ticks. The flip of the orientation frame is the risk.
-				dev.satyrn.spiders.client.ClimbRenderData data = dev.satyrn.spiders.client.ClientClimbStore.get(spider.getId(), 1.0F);
+				ClimbRenderData data = ClientClimbStore.get(spider.getId(), 1.0F);
 				if (data != null) {
-					org.joml.Vector3f heading = data.rotation().transform(new org.joml.Vector3f(0.0F, 0.0F, 1.0F));
+					Vector3f heading = data.rotation().transform(new Vector3f(0.0F, 0.0F, 1.0F));
 					if (lastHeading != null) {
 						maxHeadingJump = Math.max(maxHeadingJump,
 							(float) Math.toDegrees(Math.acos(Math.min(1.0F, Math.max(-1.0F, heading.dot(lastHeading))))));
 					}
 					lastHeading = heading;
 					// The old pipeline: the frame of the sample with the smoothed yaw of the client entity.
-					dev.satyrn.spiders.climb.Orientation o = data.orientation();
+					Orientation o = data.orientation();
 					float flip = (float) Math.signum(0.5f - o.componentY - o.componentZ - o.componentX) * o.yaw;
-					org.joml.Vector3f oldHeading = new org.joml.Quaternionf().rotateY((float) Math.toRadians(o.yaw))
+					Vector3f oldHeading = new Quaternionf().rotateY((float) Math.toRadians(o.yaw))
 						.rotateX((float) Math.toRadians(o.pitch)).rotateY((float) Math.toRadians(flip))
-						.rotateY((float) Math.toRadians(180.0F - spider.yBodyRot)).transform(new org.joml.Vector3f(0.0F, 0.0F, 1.0F));
+						.rotateY((float) Math.toRadians(180.0F - spider.yBodyRot)).transform(new Vector3f(0.0F, 0.0F, 1.0F));
 					if (lastOldHeading != null) {
 						oldMaxHeadingJump = Math.max(oldMaxHeadingJump,
 							(float) Math.toDegrees(Math.acos(Math.min(1.0F, Math.max(-1.0F, oldHeading.dot(lastOldHeading))))));
@@ -69,7 +77,7 @@ public final class ClimbClientTest implements FabricClientGameTest {
 				return;
 			}
 			for (Spider spider : server.overworld().getEntitiesOfClass(Spider.class,
-				new net.minecraft.world.phys.AABB(-40, 90, -40, 40, 130, 40))) {
+				new AABB(-40, 90, -40, 40, 130, 40))) {
 				((MoveControl<?>) spider.getMoveControl()).strafe(1.0F, 0.0F);
 			}
 		});
@@ -123,8 +131,8 @@ public final class ClimbClientTest implements FabricClientGameTest {
 			});
 			boolean[] serverSeesMod = { false };
 			world.getServer().runOnServer(server -> {
-				for (net.minecraft.server.level.ServerPlayer player : server.getPlayerList().getPlayers()) {
-					serverSeesMod[0] = dev.satyrn.spiders.net.ClimbSync.hasMod(player);
+				for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+					serverSeesMod[0] = ClimbSync.hasMod(player);
 				}
 			});
 			System.out.println("SPIDERS_NAME clientName=" + clientName + " serverHasMod=" + serverSeesMod[0]);

@@ -17,6 +17,8 @@ import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class TerrainClientTest implements FabricClientGameTest {
@@ -33,7 +35,7 @@ public final class TerrainClientTest implements FabricClientGameTest {
 	private static volatile int index;
 	private static volatile boolean running;
 	private static final Set<String> normals = ConcurrentHashMap.newKeySet();
-	private static final java.util.List<String> surfaces = new java.util.concurrent.CopyOnWriteArrayList<>();
+	private static final List<String> surfaces = new CopyOnWriteArrayList<>();
 	private static volatile float maxHeadingJump;
 	/** A turn of the mob is at most 90 degrees in one tick. A heading jump above this is a turn plus a glitch, or two turns. */
 	private static final float BIG_JUMP = 60.0F;
@@ -133,7 +135,7 @@ public final class TerrainClientTest implements FabricClientGameTest {
 			strip(world);
 			world.getServer().runCommand("tp @a 3 105 -10 0 0");
 			run(context, world, WALL_ROUTE, "wall", 300);
-			java.util.List<String> expected = java.util.List.of("floor", "wall facing +x", "ceiling", "wall facing -x");
+			List<String> expected = List.of("floor", "wall facing +x", "ceiling", "wall facing -x");
 			// The lane at the top of W2 is as wide as the spider, so the spider may touch the slab top once. The expected
 			// surfaces must come in order, and the first four changes must be exactly the expected ones.
 			if (surfaces.size() < expected.size() || !surfaces.subList(0, expected.size()).equals(expected)) {
@@ -156,7 +158,7 @@ public final class TerrainClientTest implements FabricClientGameTest {
 			strip(world);
 			world.getServer().runCommand("tp @a 5 105 -10 0 0");
 			run(context, world, OVERHANG_ROUTE, "overhang", 300);
-			java.util.List<String> expected = java.util.List.of("floor", "wall facing -x", "ceiling", "wall facing -x");
+			List<String> expected = List.of("floor", "wall facing -x", "ceiling", "wall facing -x");
 			if (surfaces.size() < expected.size() || !surfaces.subList(0, expected.size()).equals(expected)) {
 				throw new AssertionError("The spider used the surfaces " + surfaces + " and not " + expected);
 			}

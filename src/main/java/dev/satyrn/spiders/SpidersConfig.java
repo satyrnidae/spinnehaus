@@ -44,6 +44,8 @@ public final class SpidersConfig {
 		public boolean enabled = true;
 		/** The largest distance of a throw, in blocks. */
 		public double range = 16.0;
+		/** A spider does not throw at a target that is closer than this, in blocks. */
+		public double minRange = 5.0;
 		/** A target at this distance or farther may draw a throw by chance, in blocks. */
 		public double farDistance = 8.0;
 		/** The chance of a throw in each tick while the target is far. */
@@ -86,6 +88,18 @@ public final class SpidersConfig {
 		/** The shortest and the longest distance of a walk from the house, in blocks. */
 		public int wanderMinDistance = 8;
 		public int wanderMaxDistance = 20;
+		/** A spider builds no web within this distance of a house of another spider, in blocks. */
+		public double exclusionRadius = 8.0;
+		/** A spider with a house runs one in this many despawn checks. A higher value means a slower despawn. */
+		public int despawnSlowdown = 4;
+		/** The shortest time in ticks that a spider rests at its house after a return. */
+		public int restMinTicks = 200;
+		/** The longest time in ticks that a spider rests at its house after a return. */
+		public int restMaxTicks = 1200;
+		/** The pace of a spider that walks away from its house, as a part of its movement speed. */
+		public double wanderSpeed = 0.5;
+		/** The pace of a spider that walks back to its house, as a part of its movement speed. */
+		public double returnSpeed = 0.6;
 		/** The longest time that a spider waits at the end of a walk, in ticks. */
 		public int wanderLingerTicks = 300;
 		/** A spider at its house leaves early to fight a webbed target when its health is at or above this part of its maximum. */
@@ -99,6 +113,21 @@ public final class SpidersConfig {
 	/** The options of the idle webs and the house of a spider. */
 	public static House house = new House();
 
+	/** The options of the pounce from a wall or a ceiling. */
+	public static final class Pounce {
+		/** If true, a spider on a wall or a ceiling may leap at its target. */
+		public boolean enabled = true;
+		/** The largest distance of a pounce, in blocks. */
+		public double range = 16.0;
+		/** The largest launch speed of a pounce, in blocks per tick. */
+		public double maxSpeed = 1.2;
+		/** The time in ticks that a spider waits for its web to land before it leaps. */
+		public int webWaitTicks = 10;
+	}
+
+	/** The options of the pounce from a wall or a ceiling. */
+	public static Pounce pounce = new Pounce();
+
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
 	private SpidersConfig() {
@@ -109,6 +138,7 @@ public final class SpidersConfig {
 		DeepCaveSpiders deepCaveSpiders = new DeepCaveSpiders();
 		WebThrow webThrow = new WebThrow();
 		House house = new House();
+		Pounce pounce = new Pounce();
 	}
 
 	public static void load() {
@@ -126,6 +156,9 @@ public final class SpidersConfig {
 					}
 					if (data.house != null) {
 						house = data.house;
+					}
+					if (data.pounce != null) {
+						pounce = data.pounce;
 					}
 				}
 			} else {

@@ -17,6 +17,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.StructureTags;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
@@ -30,6 +31,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import java.util.Comparator;
+import net.minecraft.util.RandomSource;
 
 public final class SpiderHouse {
 	/** The memory of the house cells. The brain saves it in the vanilla format. */
@@ -71,6 +74,29 @@ public final class SpiderHouse {
 
 	private static void setCells(Spider spider, List<BlockPos> cells) {
 		brain(spider).setMemory(HOUSE, List.copyOf(cells));
+		syncRegistry(spider, cells);
+	}
+
+	/** Copies the cells of the house to the registry of the world. */
+	private static void syncRegistry(Spider spider, List<BlockPos> cells) {
+		if (spider.level() instanceof ServerLevel level) {
+			HouseRegistry.get(level).set(spider.getUUID(), cells);
+		}
+	}
+
+	/** Called when a spider dies. The webs stay, but the house has no owner, so the registry forgets it. */
+	public static void abandon(Spider spider) {
+		brain(spider).eraseMemory(HOUSE);
+		syncRegistry(spider, List.of());
+	}
+
+	/**
+	 * Returns true if a house of another spider is near the cell. The spider must not build there. The caller prunes
+	 * the registry first, so claims of houses that lost each web do not count.
+	 */
+	public static boolean crowded(ServerLevel level, Spider spider, BlockPos pos) {
+		HouseRegistry registry = HouseRegistry.get(level);
+		return registry.claimedNear(pos, spider.getUUID(), SpidersConfig.house.exclusionRadius);
 	}
 
 	/** Adds a cell to the house, unless the house is full or already has the cell. */
@@ -117,6 +143,32 @@ public final class SpiderHouse {
 			spider.setTarget(culprit);
 		}
 		state.retreat = fled;
+	}
+
+	/** The number of ticks in a row that a player target makes a spider with a house persistent. */
+	public static final int PERSIST_TARGET_TICKS = 20;
+
+	/**
+	 * Counts the ticks that a spider has a player as its target. A spider with a house that reaches the limit stays
+	 * loaded. A null or non-player target resets the count. The caller runs this every tick.
+	 */
+	public static void noteTarget(Spider spider, LivingEntity target) {
+		ClimbState state = ((Climber) spider).spiders$state();
+		if (!(target instanceof Player)) {
+			state.playerTargetTicks = 0;
+			return;
+		}
+		state.playerTargetTicks++;
+		if (state.playerTargetTicks >= PERSIST_TARGET_TICKS && !cells(spider).isEmpty()) {
+			spider.setPersistenceRequired();
+		}
+	}
+
+	/** Makes a spider with a house persistent if a player attacked it. Other damage has no effect. */
+	public static void noteAttacker(Spider spider, DamageSource source) {
+		if (source.getEntity() instanceof Player && !cells(spider).isEmpty()) {
+			spider.setPersistenceRequired();
+		}
 	}
 
 	/** Called after a player breaks a cobweb. The spiders that have the cobweb in their house lose the house. */
@@ -172,11 +224,25 @@ public final class SpiderHouse {
 		level.sendParticles(ParticleTypes.FALLING_WATER, face.x, face.y, face.z, 2, 0.12, 0.05, 0.12, 0.0);
 	}
 
+	/**
+	 * Returns true if a despawn check must be skipped. A spider with a house runs only one in each despawn slowdown of the
+	 * checks, so it despawns more slowly. A spider without a house never skips a check.
+	 */
+	public static boolean skipsDespawnCheck(Spider spider, RandomSource random) {
+		int slowdown = SpidersConfig.house.despawnSlowdown;
+		return slowdown > 1 && !cells(spider).isEmpty() && random.nextInt(slowdown) != 0;
+	}
+
 	/** Returns true if the spider is at its house: a cell of the house is within the rest distance. */
 	public static boolean isAtHome(Spider spider) {
 		BlockPos near = nearest(spider);
 		double distance = SpidersConfig.house.restDistance;
 		return near != null && near.distToCenterSqr(spider.position()) <= distance * distance;
+	}
+
+	/** Returns true if the sun is up and the spider has open sky above it. */
+	public static boolean exposedToDaylight(Spider spider) {
+		return spider.level().isBrightOutside() && spider.level().canSeeSky(spider.blockPosition());
 	}
 
 	/** Returns the house cell that is nearest to the spider, or null. */
@@ -260,7 +326,7 @@ public final class SpiderHouse {
 				cells.add(pos.immutable());
 			}
 		}
-		cells.sort(java.util.Comparator.comparingDouble(pos -> ovoidNorm(wall, corner, pos)));
+		cells.sort(Comparator.comparingDouble(pos -> ovoidNorm(wall, corner, pos)));
 		return cells;
 	}
 
@@ -292,5 +358,9 @@ public final class SpiderHouse {
 			.or(() -> input.read(OLD_BRAIN_KEY, Brain.Packed.CODEC)).orElse(Brain.Packed.EMPTY);
 		((Climber) spider).spiders$setBrain(newBrain(spider, packed));
 		((Climber) spider).spiders$state().spawnerSpawned = input.getBooleanOr(SPAWNER_KEY, false);
+		// A world from an earlier version has no registry entry. The entity id is set before this method runs.
+		if (spider.isAlive()) {
+			syncRegistry(spider, cells(spider));
+		}
 	}
 }

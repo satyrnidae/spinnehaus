@@ -24,6 +24,8 @@ import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class HouseClientTest implements FabricClientGameTest {
@@ -78,7 +80,7 @@ public final class HouseClientTest implements FabricClientGameTest {
 				}
 			}
 		});
-		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			if (watchingParticles) {
 				maxParticles = Math.max(maxParticles, particleCount(client));
 			}
@@ -241,7 +243,7 @@ public final class HouseClientTest implements FabricClientGameTest {
 	}
 
 	/** Returns the number of particles of the client. The text of the engine ends with "T" and the total. */
-	private static int particleCount(net.minecraft.client.Minecraft client) {
+	private static int particleCount(Minecraft client) {
 		String text = client.particleEngine.countParticles().trim();
 		try {
 			return Integer.parseInt(text.substring(text.lastIndexOf(' ') + 1));

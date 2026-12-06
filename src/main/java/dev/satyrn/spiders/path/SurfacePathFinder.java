@@ -21,24 +21,28 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.level.PathNavigationRegion;
 import org.jspecify.annotations.Nullable;
+import dev.satyrn.spiders.SpidersConfig;
+import dev.satyrn.spiders.climb.ClimbRules;
+import net.minecraft.world.level.Level;
 
 public class SurfacePathFinder extends PathFinder {
 	private static final Direction[] DIRECTIONS = Direction.values();
 
 	/** Extra cost of a swim node, so that the climber prefers dry cells. */
 	private static final float SWIM_MALUS = 1.0F;
+	/** The longest fall that a drop node covers, in blocks. A spider takes no fall damage, so it only limits the search. */
+	private static final int DROP_LIMIT = 64;
 	/** Extra cost of each block of a fall. */
 	private static final float DROP_MALUS = 0.1F;
 	/** A cell has up to 6 states, one for each side, so the node limit of a ground mob is too low. */
 	private static final int STATE_FACTOR = 4;
 
 	private int maxVisitedNodes;
-	private int maxFall = 3;
 	/** True if the mob has an attack target. Only a chasing mob uses jump moves. */
 	private boolean chasing;
 	/** False while the mob waits after a missed jump. */
 	private boolean allowJumps = true;
-	private net.minecraft.world.level.Level level;
+	private Level level;
 	/** The space that the mob needs. A cell that is too small is not a node. */
 	private Clearance clearance = Clearance.DEFAULT;
 
@@ -68,7 +72,6 @@ public class SurfacePathFinder extends PathFinder {
 			return null;
 		}
 		this.level = mob.level();
-		this.maxFall = Math.max(1, mob.getMaxFallDistance());
 		this.chasing = mob.getTarget() != null;
 		this.clearance = Clearance.of(mob);
 		Direction startSide = mob instanceof Climber climber ? climber.spiders$state().groundSide : Direction.DOWN;
@@ -201,7 +204,8 @@ public class SurfacePathFinder extends PathFinder {
 		}
 		this.addDiagonals(level, nodes, pos, side, result);
 		result.removeIf(n -> n.kind != SurfaceNode.Kind.SWIM && !this.clearance.fits(level, n.asBlockPos(), n.side));
-		if (dev.satyrn.spiders.SpidersConfig.preventClimbingInRain) {
+		result.removeIf(n -> n.kind != SurfaceNode.Kind.SWIM && HazardCheck.isHazard(level, n.asBlockPos()));
+		if (SpidersConfig.preventClimbingInRain) {
 			result.removeIf(n -> n.kind == SurfaceNode.Kind.WALK && n.side.getAxis() != Direction.Axis.Y
 				&& this.level.isRainingAt(n.asBlockPos()));
 		}
@@ -238,7 +242,7 @@ public class SurfacePathFinder extends PathFinder {
 		for (int drop = 0; drop <= JumpModel.MAX_DROP; drop++) {
 			for (int gap = 2; gap <= JumpModel.maxFaceGap(drop); gap++) {
 				BlockPos floor = launch.relative(d, gap + 1).below(drop);
-				if (gap <= JumpModel.maxGap(drop) && drop <= JumpModel.MAX_FLOOR_DROP && isFree(level, floor) && isSupported(level, floor, Direction.DOWN)
+				if (gap <= JumpModel.maxGap(drop) && isFree(level, floor) && isSupported(level, floor, Direction.DOWN)
 					&& JumpModel.arcFree(level, launch, floor)) {
 					this.addJump(nodes, floor, Direction.DOWN, drop, result);
 				}
@@ -257,12 +261,12 @@ public class SurfacePathFinder extends PathFinder {
 		result.add(node);
 	}
 
-	/** Adds the node where a fall from the free cell ends, if the fall is short enough. */
+	/** Adds the node where a fall from the free cell ends, if a floor is within DROP_LIMIT blocks. */
 	private void addDrop(BlockGetter level, Map<Key, SurfaceNode> nodes, BlockPos edge, List<SurfaceNode> result) {
 		BlockPos cell = edge;
-		for (int fall = 1; fall <= this.maxFall; fall++) {
+		for (int fall = 1; fall <= DROP_LIMIT; fall++) {
 			cell = cell.below();
-			if (!isFree(level, cell)) {
+			if (!isFree(level, cell) || HazardCheck.isHazard(level, cell)) {
 				return;
 			}
 			if (isSupported(level, cell, Direction.DOWN)) {
@@ -309,7 +313,7 @@ public class SurfacePathFinder extends PathFinder {
 		BlockPos block = pos.relative(side);
 		BlockState state = level.getBlockState(block);
 		return state.isFaceSturdy(level, block, side.getOpposite())
-			&& dev.satyrn.spiders.climb.ClimbRules.SPIDER.canClimbOnBlock(state);
+			&& ClimbRules.SPIDER.canClimbOnBlock(state);
 	}
 
 	private float bestH(Node node, Set<BlockPos> targets) {

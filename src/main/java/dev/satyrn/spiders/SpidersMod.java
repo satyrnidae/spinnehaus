@@ -9,18 +9,24 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import dev.satyrn.spiders.house.SpiderHouse;
+import dev.satyrn.spiders.web.WebDecay;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Blocks;
 
 public class SpidersMod implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		SpidersConfig.load();
-		dev.satyrn.spiders.house.SpiderHouse.register();
-		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_LEVEL_TICK.register(
-			level -> dev.satyrn.spiders.web.WebDecay.get(level).tick(level));
-		net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, entity) -> {
-			if (state.is(net.minecraft.world.level.block.Blocks.COBWEB)
-				&& level instanceof net.minecraft.server.level.ServerLevel server) {
-				dev.satyrn.spiders.house.SpiderHouse.onWebBroken(server, player, pos);
+		SpiderHouse.register();
+		ServerTickEvents.END_LEVEL_TICK.register(
+			level -> WebDecay.get(level).tick(level));
+		PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, entity) -> {
+			if (state.is(Blocks.COBWEB)
+				&& level instanceof ServerLevel server) {
+				SpiderHouse.onWebBroken(server, player, pos);
 			}
 		});
 		PayloadTypeRegistry.clientboundPlay().register(ClimbStatePayload.TYPE, ClimbStatePayload.CODEC);

@@ -6,8 +6,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.BlockGetter;
 
 public final class JumpModel {
-	/** Extra cost of a jump, in blocks of walking. A jump is a last resort. */
-	public static final float JUMP_MALUS = 8.0F;
+	/** Extra cost of a jump, in blocks of walking. A jump wins over a crawl that is longer by more than this. */
+	public static final float JUMP_MALUS = 2.0F;
 	/** The largest drop between the launch cell and the landing cell, in blocks. */
 	public static final int MAX_DROP = 3;
 
@@ -24,12 +24,6 @@ public final class JumpModel {
 	/** Measured by the game test jumpReachMatchesModel (4.1, 4.8, 5.0 and 5.4 blocks), less 0.5 for the landing and 1 for margin. */
 	/** The reach of a jump at LEAP_SPEED for each drop, measured from the edge of the floor, in blocks. */
 	private static final float[] REACH = { 4.1F, 4.8F, 5.0F, 5.4F };
-
-	/**
-	 * The largest drop to a floor landing without fall damage. The fall counts from the apex, {@value #APEX} blocks above
-	 * the launch, and damage starts above 3 blocks. A wall landing has no limit, because a clinging mob does not fall.
-	 */
-	public static final int MAX_FLOOR_DROP = 1;
 
 	private static final int[] MAX_GAP = { 2, 3, 3, 3 };
 

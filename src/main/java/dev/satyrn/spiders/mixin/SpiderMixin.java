@@ -25,7 +25,12 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.goal.LeapAtTargetGoal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.TargetGoal;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -35,10 +40,14 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import dev.satyrn.spiders.house.RetreatGoal;
+import dev.satyrn.spiders.house.WanderAwayGoal;
 
 @Mixin(Spider.class)
 public abstract class SpiderMixin implements Climber {
 	private static final Identifier SPIDERS$FOLLOW_RANGE_ID = Identifier.fromNamespaceAndPath("spiders", "follow_range_increase");
+	private static final TagKey<EntityType<?>> SPIDERS$TARGETS = TagKey.create(Registries.ENTITY_TYPE,
+		Identifier.fromNamespaceAndPath("spiders", "spider_targets"));
 	private static final ClimbRules SPIDERS$RULES = new ClimbRules() {
 		@Override
 		public boolean canAttachToSide(Mob mob, Direction side) {
@@ -110,11 +119,18 @@ public abstract class SpiderMixin implements Climber {
 		}
 		access.spiders$goalSelector().addGoal(3, new WebThrowGoal(spider));
 		// The flee goal has a lower number than the attack goals, so it replaces them.
-		access.spiders$goalSelector().addGoal(1, new dev.satyrn.spiders.house.RetreatGoal(spider));
+		access.spiders$goalSelector().addGoal(1, new RetreatGoal(spider));
 		access.spiders$goalSelector().addGoal(2, new FleeToHouseGoal(spider));
-		access.spiders$goalSelector().addGoal(4, new ReturnHouseGoal(spider));
-		access.spiders$goalSelector().addGoal(4, new dev.satyrn.spiders.house.WanderAwayGoal(spider));
+		// A spider with a house goes home in daylight before anything else that moves it.
+		access.spiders$goalSelector().addGoal(3, new ReturnHouseGoal(spider, ReturnHouseGoal.Health.DAY));
+		// A hurt spider goes home with a medium priority. A spider at full health goes home when nothing else runs.
+		access.spiders$goalSelector().addGoal(4, new ReturnHouseGoal(spider, ReturnHouseGoal.Health.HURT));
+		access.spiders$goalSelector().addGoal(7, new ReturnHouseGoal(spider, ReturnHouseGoal.Health.FULL));
+		access.spiders$goalSelector().addGoal(4, new WanderAwayGoal(spider));
 		access.spiders$goalSelector().addGoal(5, new IdleWebGoal(spider));
+		// A spider hunts the entity types of the spider_targets tag at any light level.
+		access.spiders$targetSelector().addGoal(4, new NearestAttackableTargetGoal<>(spider, LivingEntity.class, true,
+			(target, level) -> target.is(SPIDERS$TARGETS)));
 		for (WrappedGoal wrapped : access.spiders$targetSelector().getAvailableGoals()) {
 			if (wrapped.getGoal() instanceof TargetGoal target) {
 				target.setUnseenMemoryTicks(200);

@@ -17,6 +17,8 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
+import dev.satyrn.spiders.web.SpiderWebs;
+import net.minecraft.world.entity.LivingEntity;
 
 public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 	private static final double REACH_XZ = 0.5;
@@ -31,7 +33,25 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 	/** The time in ticks without jump moves after a missed jump. */
 	private static final int JUMP_COOLDOWN = 100;
 
+	/** The ticks without progress that make one stall. */
+	private static final int STALL_TICKS = 40;
+	/** The stalls toward one destination after which the mob gives it up. */
+	private static final int MAX_STALLS = 3;
+	/** The nodes that the mob must pass to count as progress. A value below 1 means one node. */
+	private static final double PROGRESS_STEP = 0.5;
+	/** The time in ticks for which the mob does not path to an abandoned destination. */
+	private static final int ABANDON_TICKS = 200;
+	/** Path ends within this distance in blocks are the same destination. */
+	private static final double ABANDON_RADIUS = 2.0;
+
 	private final T climber;
+	private @Nullable BlockPos progressEnd;
+	private @Nullable Path watchedPath;
+	private double bestDistance;
+	private int stallTicks;
+	private int stalls;
+	private @Nullable BlockPos abandoned;
+	private int abandonedUntil;
 	private @Nullable BlockPos fallbackTarget;
 	private int jumpsStarted;
 	/** The clearance that the current path was made for. */
@@ -95,8 +115,8 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 			&& this.mob.getTarget() == target) {
 			// The mob is already at the closest node to the target. It cannot get closer, so it gives up the target.
 			// A spider throws a web at the target first.
-			if (target instanceof net.minecraft.world.entity.LivingEntity living) {
-				dev.satyrn.spiders.web.SpiderWebs.tryThrow(this.mob, living);
+			if (target instanceof LivingEntity living) {
+				SpiderWebs.tryThrow(this.mob, living);
 			}
 			this.mob.setTarget(null);
 			this.fallbackTarget = null;
@@ -128,12 +148,16 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 			return;
 		}
 		if (this.isDone()) {
+			this.progressEnd = null;
 			PathDebugSync.update(this.mob, null, null);
 			this.tickFallback();
 			return;
 		}
 		this.tick++;
 		this.followThePath();
+		if (!this.isDone()) {
+			this.watchProgress();
+		}
 		if (!this.isDone()) {
 			Node next = this.path.getNextNode();
 			if (next instanceof SurfaceNode landing && landing.kind == SurfaceNode.Kind.JUMP && this.path.getNextNodeIndex() > 0) {
@@ -247,6 +271,81 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 			this.finder.setAllowJumps(false);
 			this.stop();
 		}
+	}
+
+	@Override
+	public boolean moveTo(@Nullable Path path, double speedModifier) {
+		if (path != null && this.abandoned != null && this.mob.tickCount < this.abandonedUntil
+			&& path.getEndNode() != null && path.getEndNode().asBlockPos().closerThan(this.abandoned, ABANDON_RADIUS)) {
+			// createPath set the fallback target. It must not steer the mob to the banned point.
+			this.fallbackTarget = null;
+			return false;
+		}
+		return super.moveTo(path, speedModifier);
+	}
+
+	@Override
+	public void stop() {
+		// A new path starts with new stall counters.
+		this.progressEnd = null;
+		super.stop();
+	}
+
+	/**
+	 * Counts the ticks without progress toward the end of the path. A stall restarts the path. After a number of stalls the
+	 * mob gives up the destination for a while. Two spiders that want the same block stop in this way.
+	 */
+	private void watchProgress() {
+		Node end = this.path.getEndNode();
+		if (end == null) {
+			return;
+		}
+		BlockPos endPos = end.asBlockPos();
+		// Progress is the count of nodes left on the path. A detour around a wall still lowers it.
+		double distance = this.path.getNodeCount() - this.path.getNextNodeIndex();
+		if (this.progressEnd == null || !endPos.closerThan(this.progressEnd, ABANDON_RADIUS)) {
+			this.progressEnd = endPos;
+			this.watchedPath = this.path;
+			this.bestDistance = distance;
+			this.stallTicks = 0;
+			this.stalls = 0;
+			return;
+		}
+		if (this.path != this.watchedPath) {
+			// A new path has its own node count.
+			this.watchedPath = this.path;
+			this.bestDistance = distance;
+			this.stallTicks = 0;
+			return;
+		}
+		if (distance < this.bestDistance - PROGRESS_STEP) {
+			this.bestDistance = distance;
+			this.stallTicks = 0;
+			return;
+		}
+		if (++this.stallTicks < STALL_TICKS) {
+			return;
+		}
+		this.stallTicks = 0;
+		if (++this.stalls >= MAX_STALLS) {
+			this.abandoned = endPos;
+			this.abandonedUntil = this.mob.tickCount + ABANDON_TICKS;
+			this.progressEnd = null;
+			this.stalls = 0;
+			this.fallbackTarget = null;
+			LivingEntity target = this.mob.getTarget();
+			if (target != null && target.blockPosition().closerThan(endPos, ABANDON_RADIUS)) {
+				this.mob.setTarget(null);
+			}
+			this.stop();
+		} else {
+			this.recomputePath();
+		}
+	}
+
+	/** Returns the speed factor of the current path, as a part of the movement speed of the mob. */
+	public double speedModifier() {
+		return this.speedModifier;
 	}
 
 	private void steerToNode(Node node) {

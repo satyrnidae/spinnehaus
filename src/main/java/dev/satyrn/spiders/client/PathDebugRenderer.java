@@ -19,6 +19,7 @@ import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import dev.satyrn.spiders.path.JumpModel;
 
 public final class PathDebugRenderer {
 	private static final Map<Integer, PathDebugPayload> PATHS = new HashMap<>();
@@ -46,8 +47,8 @@ public final class PathDebugRenderer {
 		int count = 0;
 		for (PathDebugPayload path : PATHS.values()) {
 			for (int i = 1; i < path.nodes().size(); i++) {
-				net.minecraft.core.BlockPos a = path.nodes().get(i - 1).pos();
-				net.minecraft.core.BlockPos b = path.nodes().get(i).pos();
+				BlockPos a = path.nodes().get(i - 1).pos();
+				BlockPos b = path.nodes().get(i).pos();
 				int axes = (a.getX() != b.getX() ? 1 : 0) + (a.getY() != b.getY() ? 1 : 0) + (a.getZ() != b.getZ() ? 1 : 0);
 				if (axes == 2) {
 					count++;
@@ -169,7 +170,7 @@ public final class PathDebugRenderer {
 		Vec3 last = from;
 		for (int i = 1; i <= 12; i++) {
 			double t = i / 12.0;
-			double lift = 4.0 * dev.satyrn.spiders.path.JumpModel.APEX * t * (1.0 - t);
+			double lift = 4.0 * JumpModel.APEX * t * (1.0 - t);
 			Vec3 point = from.lerp(to, t).add(0.0, lift, 0.0);
 			Gizmos.line(last, point, green);
 			last = point;

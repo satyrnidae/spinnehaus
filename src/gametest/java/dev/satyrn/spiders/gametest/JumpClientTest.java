@@ -1,5 +1,6 @@
 // Client game test for jump pathing, in 4 scenes, each in its own world: a flat gap, the face of a ledge that is too far
-// to land on, a target in a slot between two walls, and an outcrop that a jump would land on with fall damage. Each scene checks the path preview and the end position.
+// to land on, a target in a slot between two walls, and an outcrop that the spider jumps down onto. Each scene checks
+// the path preview and the end position.
 // The flat scene also checks that the rendered model tilts up. A person reads the screenshots for the green arc.
 package dev.satyrn.spiders.gametest;
 
@@ -18,6 +19,7 @@ import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.phys.AABB;
 import org.joml.Vector3f;
+import net.minecraft.world.entity.EntitySpawnReason;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class JumpClientTest implements FabricClientGameTest {
@@ -87,18 +89,19 @@ public final class JumpClientTest implements FabricClientGameTest {
 		}
 
 		// The far platform has a wall below its edge, and an outcrop at the bottom of the wall that sticks out toward the
-		// spider, 3 blocks below the spider floor. The face is too far. The outcrop is in reach, but a landing on it hurts.
+		// spider, 3 blocks below the spider floor. The face is too far. The outcrop is in reach. A spider takes no fall
+		// damage, so it jumps onto the outcrop and leaves the platform.
 		double outcropX = scene(context, "outcrop", 13.5, 100, "fill 12 99 0 15 99 2 stone", "fill 12 97 0 12 98 2 stone",
 			"fill 7 96 0 12 96 2 stone", "fill 7 91 0 7 95 2 stone");
 		System.out.println("SPIDERS_JUMP_OUTCROP jumps " + maxJumpSteps + " x " + outcropX + " health " + lastHealth);
-		if (maxJumpSteps > 0) {
-			throw new AssertionError("Outcrop: the client received a path with a jump");
+		if (maxJumpSteps < 1) {
+			throw new AssertionError("Outcrop: the client received no path with a jump");
 		}
 		if (headingFlips > 3) {
 			throw new AssertionError("Outcrop: the spider spun at the end of its travel, " + headingFlips + " heading flips");
 		}
-		if (outcropX > 4.5 || lastHealth < 16.0) {
-			throw new AssertionError("Outcrop: the spider left the platform or took damage, x " + outcropX + " health " + lastHealth);
+		if (outcropX <= 4.5 || lastHealth < 16.0) {
+			throw new AssertionError("Outcrop: the spider stayed on the platform or took damage, x " + outcropX + " health " + lastHealth);
 		}
 
 		// The target is in the 1 block slot between a wall at x 7 and a stub at x 5. The stub is in the arc, so the
@@ -137,7 +140,7 @@ public final class JumpClientTest implements FabricClientGameTest {
 			world.getServer().runOnServer(server -> TestSpiders.strip(server, ARENA));
 			world.getServer().runOnServer(server -> {
 				Spider spider = server.overworld().getEntitiesOfClass(Spider.class, ARENA).getFirst();
-				Pig pig = EntityTypes.PIG.create(server.overworld(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+				Pig pig = EntityTypes.PIG.create(server.overworld(), EntitySpawnReason.COMMAND);
 				pig.setPos(pigX, pigY, 1.5);
 				pig.setNoAi(true);
 				pig.setNoGravity(true);

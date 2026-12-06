@@ -4,6 +4,7 @@ package dev.satyrn.spiders.climb;
 
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.entity.LivingEntity;
 
 public final class ClimbState {
 	public static final Vec3 UP = new Vec3(0, 1, 0);
@@ -66,6 +67,12 @@ public final class ClimbState {
 	public boolean retreat;
 	/** True while the spider walks away from its house on purpose. The return goal waits. */
 	public boolean wandering;
+	/** The tick count of the spider before which it does not leave its house. A return sets it. */
+	public int homeUntil;
+	/** The target of the spider in the last tick, or null. */
+	public LivingEntity lastTarget;
+	/** The number of ticks in a row that the spider has had a player as its target. */
+	public int playerTargetTicks;
 
 	/** True if the spider hangs on a ceiling. A vanilla client then draws it upside down. */
 	public boolean isOnCeiling() {

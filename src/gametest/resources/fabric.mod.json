@@ -14,7 +14,8 @@
 			"dev.satyrn.spiders.gametest.DiagonalClientTest",
 			"dev.satyrn.spiders.gametest.TerrainClientTest",
 			"dev.satyrn.spiders.gametest.JumpClientTest",
-			"dev.satyrn.spiders.gametest.HouseClientTest"
+			"dev.satyrn.spiders.gametest.HouseClientTest",
+			"dev.satyrn.spiders.gametest.TargetClientTest"
 		]
 	},
 	"depends": {

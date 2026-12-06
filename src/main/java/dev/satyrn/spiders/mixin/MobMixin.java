@@ -22,6 +22,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import dev.satyrn.spiders.climb.Orientation;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
 
 @Mixin(Mob.class)
 public abstract class MobMixin {
@@ -29,6 +33,14 @@ public abstract class MobMixin {
 	private void spiders$aiStep(CallbackInfo ci) {
 		if ((Object) this instanceof Mob mob && mob instanceof Climber climber && !mob.level().isClientSide()) {
 			ClimbPhysics.updateWalkingSide(mob, climber.spiders$state(), climber.spiders$rules());
+		}
+	}
+
+	/** A spider with a house skips most despawn checks. */
+	@Inject(method = "checkDespawn", at = @At("HEAD"), cancellable = true)
+	private void spiders$slowDespawn(CallbackInfo ci) {
+		if ((Object) this instanceof Spider spider && SpiderHouse.skipsDespawnCheck(spider, spider.getRandom())) {
+			ci.cancel();
 		}
 	}
 
@@ -47,6 +59,21 @@ public abstract class MobMixin {
 			ClimbSync.sync(mob, state);
 			if (mob instanceof Spider spider) {
 				((Climber) spider).spiders$brain().tick(level, spider);
+				// A spider that loses its target, by a kill or by any other cause, walks on at once. Without this it
+				// waits for the random stroll, up to some seconds.
+				LivingEntity lost = state.lastTarget;
+				// Only a dead target counts. A spider with a house far away goes home with the return goal instead.
+				if (lost != null && spider.getTarget() == null && (!lost.isAlive() || lost.isRemoved())
+					&& (SpiderHouse.nearest(spider) == null || SpiderHouse.isAtHome(spider))) {
+					for (WrappedGoal wrapped
+						: ((MobAccessor) spider).spiders$goalSelector().getAvailableGoals()) {
+						if (wrapped.getGoal() instanceof RandomStrollGoal stroll) {
+							stroll.trigger();
+						}
+					}
+				}
+				SpiderHouse.noteTarget(spider, spider.getTarget());
+				state.lastTarget = spider.getTarget();
 				if (spider.tickCount % 20 == 0) {
 					SpiderHouse.prune(level, spider);
 					SpiderHouse.tickHome(spider);
@@ -87,7 +114,7 @@ public abstract class MobMixin {
 			s.prevAttachmentNormal = s.attachmentNormal;
 			s.lastAttachmentOrientationNormal = s.attachmentNormal;
 			s.attachedTicks = input.getIntOr("SpidersAttachedTicks", ClimbState.MAX_ATTACHED_TICKS);
-			s.orientation = dev.satyrn.spiders.climb.Orientation.fromNormal(s.attachmentNormal);
+			s.orientation = Orientation.fromNormal(s.attachmentNormal);
 			s.sentCeiling = s.isOnCeiling();
 			if ((Object) this instanceof Spider spider) {
 				SpiderHouse.load(spider, input);

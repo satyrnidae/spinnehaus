@@ -23,6 +23,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.core.Direction;
 
 public final class SpiderWebs {
 	/** The largest number of cells that a web on an entity fills, along each axis. */
@@ -37,13 +38,27 @@ public final class SpiderWebs {
 			&& mob.isAlive() && !mob.level().isClientSide();
 	}
 
+	/** Returns true if the target is in a cobweb. A web that a spider threw or built holds a target in this way. */
+	public static boolean isWebbed(LivingEntity target) {
+		AABB box = target.getBoundingBox().deflate(1.0E-3);
+		for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY, box.minZ),
+			BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
+			if (target.level().getBlockState(pos).is(Blocks.COBWEB)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Returns true if the mob may throw at the target now: the cooldown is over and the target is in range and in view. */
 	public static boolean ready(Mob mob, LivingEntity target) {
 		if (!canThrow(mob) || mob.tickCount < ((Climber) mob).spiders$state().nextWebTick) {
 			return false;
 		}
 		double range = SpidersConfig.webThrow.range;
-		return mob.distanceToSqr(target) <= range * range && mob.getSensing().hasLineOfSight(target);
+		double min = SpidersConfig.webThrow.minRange;
+		double distance = mob.distanceToSqr(target);
+		return distance <= range * range && distance >= min * min && mob.getSensing().hasLineOfSight(target);
 	}
 
 	/** Throws a web at the target if the mob is ready. Returns true if it threw. */
@@ -101,11 +116,11 @@ public final class SpiderWebs {
 			Vec3 at = blockHit.getLocation();
 			BlockPos center = blockHit.getType() == HitResult.Type.MISS ? BlockPos.containing(at)
 				: blockHit.getBlockPos().relative(blockHit.getDirection());
-			if (place(level, center)) {
+			if (placeUnoccupied(level, center)) {
 				return;
 			}
-			for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
-				if (place(level, center.relative(d))) {
+			for (Direction d : Direction.values()) {
+				if (placeUnoccupied(level, center.relative(d))) {
 					return;
 				}
 			}
@@ -114,6 +129,11 @@ public final class SpiderWebs {
 
 	private static int floor(double value) {
 		return (int) Math.floor(value);
+	}
+
+	/** Puts a web in the cell if the cell is free and no living entity is in it. A block hit must not trap a mob. */
+	private static boolean placeUnoccupied(ServerLevel level, BlockPos pos) {
+		return level.getEntitiesOfClass(LivingEntity.class, new AABB(pos)).isEmpty() && place(level, pos);
 	}
 
 	/** Puts a web in the cell if the cell is free. A web with a decay time is added to the saved list. */

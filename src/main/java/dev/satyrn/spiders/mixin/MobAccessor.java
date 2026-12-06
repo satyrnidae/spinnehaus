@@ -25,4 +25,7 @@ public interface MobAccessor {
 
 	@Accessor("jumpControl")
 	void spiders$setJumpControl(JumpControl control);
+
+	@Accessor("persistenceRequired")
+	void spiders$setPersistence(boolean required);
 }

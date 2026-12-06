@@ -178,8 +178,8 @@ ported.
    - a step on the same side;
    - a diagonal step in the plane of the side, with no corner cut;
    - a convex turn around an edge, and a concave turn onto a block in front;
-   - a drop from a ledge. It applies to the DOWN side. The fall must not exceed `Mob.getMaxFallDistance()`. A
-     drop adds 0.1 cost for each block.
+   - a drop from a ledge. It applies to the DOWN side. A spider takes no fall damage, so only `DROP_LIMIT` (64
+     blocks) bounds the fall. A drop adds 0.1 cost for each block.
    - entry into water.
 3. A side change adds 0.2 cost. A SWIM node adds 1.0 cost, so that the climber prefers dry cells. A SWIM node
    ignores the side. A SWIM node may exit onto any supported cell.

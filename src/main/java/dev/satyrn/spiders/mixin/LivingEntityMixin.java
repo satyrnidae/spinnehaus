@@ -3,6 +3,8 @@ package dev.satyrn.spiders.mixin;
 
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.climb.ClimbPhysics;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -16,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import dev.satyrn.spiders.house.SpiderHouse;
 
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
@@ -33,6 +36,32 @@ public abstract class LivingEntityMixin {
 		if ((Object) this instanceof Mob mob && mob instanceof Climber climber
 			&& ClimbPhysics.jump(mob, climber.spiders$state())) {
 			ci.cancel();
+		}
+	}
+
+	/** A climber takes no fall damage. */
+	@Inject(method = "causeFallDamage", at = @At("HEAD"), cancellable = true)
+	private void spiders$noFallDamage(double fallDistance, float damageModifier, DamageSource damageSource,
+		CallbackInfoReturnable<Boolean> cir) {
+		if ((Object) this instanceof Climber) {
+			cir.setReturnValue(false);
+		}
+	}
+
+	/** A spider that dies abandons its house. The webs stay, and the registry forgets the house. */
+	@Inject(method = "die", at = @At("HEAD"))
+	private void spiders$abandonHouse(DamageSource source, CallbackInfo ci) {
+		if ((Object) this instanceof Spider spider && !spider.level().isClientSide()) {
+			SpiderHouse.abandon(spider);
+		}
+	}
+
+	/** A spider with a house that a player attacks stays loaded. */
+	@Inject(method = "hurtServer", at = @At("HEAD"))
+	private void spiders$persistOnPlayerHit(ServerLevel level, DamageSource source, float damage,
+		CallbackInfoReturnable<Boolean> cir) {
+		if ((Object) this instanceof Spider spider) {
+			SpiderHouse.noteAttacker(spider, source);
 		}
 	}
 

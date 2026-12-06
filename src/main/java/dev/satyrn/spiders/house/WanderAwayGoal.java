@@ -5,6 +5,7 @@ package dev.satyrn.spiders.house;
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.SpidersConfig;
 import java.util.EnumSet;
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -18,6 +19,7 @@ public class WanderAwayGoal extends Goal {
 
 	private final Spider spider;
 	private final DoubleSupplier chance;
+	private final BooleanSupplier exposed;
 	private final int minDistance;
 	private final int maxDistance;
 	private final int lingerTicks;
@@ -26,11 +28,19 @@ public class WanderAwayGoal extends Goal {
 
 	public WanderAwayGoal(Spider spider) {
 		this(spider, () -> SpidersConfig.house.wanderChance, SpidersConfig.house.wanderMinDistance,
-			SpidersConfig.house.wanderMaxDistance, SpidersConfig.house.wanderLingerTicks);
+			SpidersConfig.house.wanderMaxDistance, SpidersConfig.house.wanderLingerTicks,
+			() -> SpiderHouse.exposedToDaylight(spider));
 	}
 
 	/** The chance supplier gives the chance of a wander in each check. The linger is the longest wait, in ticks. */
 	public WanderAwayGoal(Spider spider, DoubleSupplier chance, int minDistance, int maxDistance, int lingerTicks) {
+		this(spider, chance, minDistance, maxDistance, lingerTicks, () -> false);
+	}
+
+	/** The supplier tells if the spider is in daylight. A spider in daylight does not wander. */
+	public WanderAwayGoal(Spider spider, DoubleSupplier chance, int minDistance, int maxDistance, int lingerTicks,
+		BooleanSupplier exposed) {
+		this.exposed = exposed;
 		this.spider = spider;
 		this.chance = chance;
 		this.minDistance = minDistance;
@@ -41,8 +51,9 @@ public class WanderAwayGoal extends Goal {
 
 	@Override
 	public boolean canUse() {
-		if (!IdleWebGoal.mayBuild(this.spider) || !SpiderHouse.isAtHome(this.spider)
-			|| this.spider.getHealth() < this.spider.getMaxHealth() * SpidersConfig.house.webbedLeaveHealth
+		if (!IdleWebGoal.mayBuild(this.spider) || this.exposed.getAsBoolean() || !SpiderHouse.isAtHome(this.spider)
+			|| this.spider.getHealth() < this.spider.getMaxHealth()
+			|| this.spider.tickCount < ((Climber) this.spider).spiders$state().homeUntil
 			|| this.spider.getRandom().nextDouble() >= this.chance.getAsDouble()) {
 			return false;
 		}
@@ -76,12 +87,13 @@ public class WanderAwayGoal extends Goal {
 	public void start() {
 		((Climber) this.spider).spiders$state().wandering = true;
 		this.linger = -1;
-		this.spider.getNavigation().moveTo(this.path, 0.8);
+		this.spider.getNavigation().moveTo(this.path, SpidersConfig.house.wanderSpeed);
 	}
 
 	@Override
 	public boolean canContinueToUse() {
-		return this.spider.getTarget() == null && !this.spider.isVehicle() && (this.linger != 0);
+		return this.spider.getTarget() == null && !this.spider.isVehicle() && (this.linger != 0)
+			&& !this.exposed.getAsBoolean();
 	}
 
 	@Override

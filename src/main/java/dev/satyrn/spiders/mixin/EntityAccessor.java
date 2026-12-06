@@ -16,6 +16,10 @@ public interface EntityAccessor {
 		throw new AssertionError();
 	}
 
+	/** The distance at which the entity plays its next step sound. A change means that it played a step. */
+	@Accessor("nextStep")
+	float spiders$nextStep();
+
 	@Accessor("DATA_CUSTOM_NAME_VISIBLE")
 	static EntityDataAccessor<Boolean> spiders$customNameVisible() {
 		throw new AssertionError();

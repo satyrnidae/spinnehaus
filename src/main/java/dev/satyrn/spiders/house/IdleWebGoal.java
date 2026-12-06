@@ -15,6 +15,7 @@ import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
+import dev.satyrn.spiders.Climber;
 
 public class IdleWebGoal extends Goal {
 	/** The number of cells, from the center of the ovoid outward, that the next web may take. */
@@ -36,7 +37,7 @@ public class IdleWebGoal extends Goal {
 	/** Returns true if the spider may build: it has no target and no rider. */
 	static boolean mayBuild(Mob mob) {
 		return SpidersConfig.house.enabled && mob.getTarget() == null && !mob.isVehicle() && mob.isAlive()
-			&& !((dev.satyrn.spiders.Climber) mob).spiders$state().spawnerSpawned;
+			&& !((Climber) mob).spiders$state().spawnerSpawned;
 	}
 
 	@Override
@@ -50,6 +51,8 @@ public class IdleWebGoal extends Goal {
 		if (SpiderHouse.inMineshaft(level, here)) {
 			return false;
 		}
+		// One prune for the check frees the claims of houses that lost each web. crowded() does not prune.
+		HouseRegistry.get(level).prune(level);
 		SpiderHouse.prune(level, this.spider);
 		List<BlockPos> house = SpiderHouse.cells(this.spider);
 		if (house.size() >= SpidersConfig.house.maxCells) {
@@ -60,7 +63,7 @@ public class IdleWebGoal extends Goal {
 		if (house.isEmpty()) {
 			// The first web goes in the upper corner where the spider rests. A corner on the ground does not count.
 			BlockPos corner = this.cornerCell(level);
-			if (corner != null) {
+			if (corner != null && !SpiderHouse.crowded(level, this.spider, corner)) {
 				candidates.add(corner);
 			}
 		} else if (near != null && near.distToCenterSqr(this.spider.position()) <= this.reach() * this.reach()) {
@@ -68,7 +71,8 @@ public class IdleWebGoal extends Goal {
 			BlockPos corner = SpiderHouse.corner(level, house);
 			if (corner != null) {
 				for (BlockPos pos : SpiderHouse.ovoid(level, corner)) {
-					if (this.free(level, pos) && this.anchored(level, pos, house)) {
+					if (this.free(level, pos) && this.anchored(level, pos, house)
+					&& !SpiderHouse.crowded(level, this.spider, pos)) {
 						candidates.add(pos);
 						if (candidates.size() >= NEXT_CHOICES) {
 							break;
