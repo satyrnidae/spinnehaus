@@ -33,7 +33,10 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.syncher.SynchedEntityData.DataValue;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.monster.spider.Spider;
+import dev.satyrn.spiders.control.SurfaceStrollGoal;
+import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -2431,6 +2434,68 @@ public class CeilingGameTests {
 		});
 	}
 
+	/** The stroll goal picks points next to walls and ceilings, not only on the floor. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void strollPicksWallAndCeilingPoints(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
+		SurfaceStrollGoal stroll = new SurfaceStrollGoal(spider, 0.8);
+		boolean ceiling = false;
+		boolean wall = false;
+		for (int i = 0; i < 400; i++) {
+			stroll.trigger();
+			if (!stroll.canUse()) {
+				continue;
+			}
+			BlockPos point = stroll.wanted();
+			boolean up = !helper.getLevel().getBlockState(point.above()).getCollisionShape(helper.getLevel(), point.above()).isEmpty();
+			boolean side = false;
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				BlockPos n = point.relative(d);
+				side |= !helper.getLevel().getBlockState(n).getCollisionShape(helper.getLevel(), n).isEmpty();
+			}
+			ceiling |= up;
+			wall |= side;
+		}
+		helper.assertTrue(ceiling && wall, Component.literal("No ceiling point or no wall point: " + ceiling + " " + wall));
+		helper.succeed();
+	}
+
+	/** A spider that strolls on a wall does not spin. Its total turn stays small compared with the way that it walks. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 400, structure = ARENA)
+	public void wallStrollDoesNotSpin(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = idleSpider(helper, 2.5, 1.0, 2.5);
+		SurfaceStrollGoal stroll = new SurfaceStrollGoal(spider, 0.8);
+		((MobAccessor) spider).spiders$goalSelector().addGoal(5, stroll);
+		double[] turn = new double[1];
+		double[] walked = new double[1];
+		int[] running = new int[1];
+		float[] lastYaw = {spider.getYRot()};
+		Vec3[] last = {spider.position()};
+		helper.onEachTick(() -> {
+			if (helper.getTick() % 40 == 0) {
+				stroll.trigger();
+			}
+			if (!spider.getNavigation().isDone()) {
+				running[0]++;
+			}
+			turn[0] += Math.abs(Mth.wrapDegrees(spider.getYRot() - lastYaw[0]));
+			walked[0] += spider.position().distanceTo(last[0]);
+			lastYaw[0] = spider.getYRot();
+			last[0] = spider.position();
+			if (helper.getTick() >= 380) {
+				// A turn at a corner of a wall or ceiling counts as yaw. A walk turns the body by about 120 degrees per block. A spin
+				// turns it by more than 1000 degrees per block.
+				helper.assertTrue(walked[0] > 2.0, Component.literal("The spider walked only " + walked[0] + ", navigating " + running[0] + " ticks, at " + spider.position() + " side " + ((Climber) spider).spiders$state().groundSide));
+				helper.assertTrue(turn[0] < 300.0 * walked[0], Component.literal("The spider turned " + turn[0] + " degrees for " + walked[0] + " blocks"));
+				helper.succeed();
+			}
+		});
+	}
+
 	/**
 	 * A spawn egg puts a mob in the center of the cell next to the clicked wall. A spider and a cave spider both stick to
 	 * the wall from there.
@@ -2454,6 +2519,19 @@ public class CeilingGameTests {
 			});
 		}
 		helper.runAfterDelay(45, helper::succeed);
+	/** A spider uses the surface stroll goal in place of the vanilla stroll goal. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void spiderUsesSurfaceStroll(GameTestHelper helper) {
+		Spider spider = helper.spawn(EntityTypes.SPIDER, new Vec3(8.5, 0, 2.5));
+		boolean surface = false;
+		boolean vanilla = false;
+		for (WrappedGoal wrapped : ((MobAccessor) spider).spiders$goalSelector().getAvailableGoals()) {
+			surface |= wrapped.getGoal() instanceof SurfaceStrollGoal;
+			vanilla |= wrapped.getGoal() instanceof RandomStrollGoal && !(wrapped.getGoal() instanceof SurfaceStrollGoal);
+		}
+		helper.assertTrue(surface && !vanilla, Component.literal("surface " + surface + ", vanilla " + vanilla));
+		helper.succeed();
 	}
 
 	/** A cave spider gets a random scale from 0.75 to 1.1. */

@@ -7,6 +7,8 @@ import dev.satyrn.spiders.climb.ClimbState;
 import dev.satyrn.spiders.control.ClimberJumpControl;
 import dev.satyrn.spiders.control.ClimberLookControl;
 import dev.satyrn.spiders.control.ClimberMoveControl;
+import dev.satyrn.spiders.control.SurfaceStrollGoal;
+import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import dev.satyrn.spiders.path.SurfaceNavigation;
 import dev.satyrn.spiders.SpidersConfig;
 import dev.satyrn.spiders.climb.ClimbRules;
@@ -115,6 +117,11 @@ public abstract class SpiderMixin implements Climber {
 			if (wrapped.getGoal() instanceof LeapAtTargetGoal) {
 				access.spiders$goalSelector().removeGoal(wrapped.getGoal());
 				access.spiders$goalSelector().addGoal(wrapped.getPriority(), new BetterLeapAtTargetGoal<>(spider, 0.4F));
+			}
+			if (wrapped.getGoal() instanceof RandomStrollGoal) {
+				// The surface stroll picks points on walls and ceilings. The vanilla stroll has the same priority and pace.
+				access.spiders$goalSelector().removeGoal(wrapped.getGoal());
+				access.spiders$goalSelector().addGoal(wrapped.getPriority(), new SurfaceStrollGoal(spider, 0.8));
 			}
 		}
 		access.spiders$goalSelector().addGoal(3, new WebThrowGoal(spider));

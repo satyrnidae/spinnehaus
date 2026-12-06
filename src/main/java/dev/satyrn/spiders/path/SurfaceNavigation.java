@@ -96,6 +96,17 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 		return true;
 	}
 
+	/**
+	 * Returns a path to the cell without a side effect. A normal createPath call sets the fallback target, which then steers
+	 * the mob toward a cell that it may never move to. A goal that tests many cells uses this method.
+	 */
+	public @Nullable Path probePath(BlockPos pos, int reachRange) {
+		BlockPos before = this.fallbackTarget;
+		Path path = super.createPath(pos, reachRange);
+		this.fallbackTarget = before;
+		return path;
+	}
+
 	@Override
 	public @Nullable Path createPath(BlockPos pos, int reachRange) {
 		this.fallbackTarget = pos;
