@@ -79,74 +79,97 @@ public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> 
 	}
 
 	private void moveTo(ClimbState state, double speed) {
-		double dx = this.wantedX - this.mob.getX();
-		double dy = this.wantedY - this.mob.getY();
-		double dz = this.wantedZ - this.mob.getZ();
+		Vec3 offset = this.targetOffset();
+		Direction mainDir = Direction.getApproximateNearest(offset.x, offset.y, offset.z);
+		double mainDistance = Math.abs(mainDir.getStepX() * offset.x) + Math.abs(mainDir.getStepY() * offset.y)
+			+ Math.abs(mainDir.getStepZ() * offset.z);
 
-		if (this.side != null && this.block != null) {
-			Vec3 offset = this.sideOffset();
-			dx += offset.x;
-			dy += offset.y;
-			dz += offset.z;
-		}
-
-		Direction mainOffsetDir = Direction.getApproximateNearest(dx, dy, dz);
-		float reach = switch (mainOffsetDir) {
-			case DOWN -> 0;
-			case UP -> this.mob.getBbHeight();
-			default -> this.mob.getBbWidth() * 0.5f;
-		};
-		double verticalOffset = Math.abs(mainOffsetDir.getStepX() * dx) + Math.abs(mainOffsetDir.getStepY() * dy)
-			+ Math.abs(mainOffsetDir.getStepZ() * dz);
-
-		Direction groundDir = state.groundSide;
 		Vec3 jumpDir = null;
-
-		if (this.side != null && verticalOffset > reach - 0.05f && groundDir != this.side
-			&& groundDir.getAxis() != this.side.getAxis()) {
-			double hdx = (1 - Math.abs(mainOffsetDir.getStepX())) * dx;
-			double hdy = (1 - Math.abs(mainOffsetDir.getStepY())) * dy;
-			double hdz = (1 - Math.abs(mainOffsetDir.getStepZ())) * dz;
-			double hdsq = hdx * hdx + hdy * hdy + hdz * hdz;
-			if (hdsq < 0.707f) {
-				dx -= this.side.getStepX() * 0.2f;
-				dy -= this.side.getStepY() * 0.2f;
-				dz -= this.side.getStepZ() * 0.2f;
-				if (hdsq < 0.1f) {
-					jumpDir = new Vec3(mainOffsetDir.getStepX(), mainOffsetDir.getStepY(), mainOffsetDir.getStepZ());
+		if (this.turnsOntoSide(state.groundSide, mainDir, mainDistance)) {
+			double across = acrossSqr(offset, mainDir);
+			if (across < 0.707f) {
+				offset = offset.subtract(this.side.getStepX() * 0.2f, this.side.getStepY() * 0.2f, this.side.getStepZ() * 0.2f);
+				if (across < 0.1f) {
+					jumpDir = new Vec3(mainDir.getStepX(), mainDir.getStepY(), mainDir.getStepZ());
 				}
 			}
 		}
 
 		Orientation orientation = state.orientation;
 		Vec3 up = orientation.getGlobal(this.mob.getYRot(), -90);
-		Vec3 offset = new Vec3(dx, dy, dz);
 		Vec3 targetDir = offset.subtract(up.scale(offset.dot(up)));
 		double targetDist = targetDir.length();
-		targetDir = targetDir.normalize();
 
 		if (targetDist < 0.0001D) {
 			this.mob.setZza(0);
 			return;
 		}
 
+		this.turnToward(orientation, targetDir.normalize(), targetDist);
+		if (jumpDir == null) {
+			jumpDir = this.jumpDirection(state, offset, targetDist, mainDistance);
+		}
+		this.advance(speed, jumpDir);
+	}
+
+	/** Returns the way from the mob to the wanted position, with the offset toward the path side. */
+	private Vec3 targetOffset() {
+		Vec3 offset = new Vec3(this.wantedX - this.mob.getX(), this.wantedY - this.mob.getY(), this.wantedZ - this.mob.getZ());
+		return this.side != null && this.block != null ? offset.add(this.sideOffset()) : offset;
+	}
+
+	/** Returns true if the target is far enough along its main direction that the mob must change to the path side. */
+	private boolean turnsOntoSide(Direction ground, Direction mainDir, double mainDistance) {
+		float reach = switch (mainDir) {
+			case DOWN -> 0;
+			case UP -> this.mob.getBbHeight();
+			default -> this.mob.getBbWidth() * 0.5f;
+		};
+		return this.side != null && mainDistance > reach - 0.05f && ground != this.side
+			&& ground.getAxis() != this.side.getAxis();
+	}
+
+	/** Returns the squared length of the part of the offset that is across the direction. */
+	private static double acrossSqr(Vec3 offset, Direction direction) {
+		double x = (1 - Math.abs(direction.getStepX())) * offset.x;
+		double y = (1 - Math.abs(direction.getStepY())) * offset.y;
+		double z = (1 - Math.abs(direction.getStepZ())) * offset.z;
+		return x * x + y * y + z * z;
+	}
+
+	private void turnToward(Orientation orientation, Vec3 targetDir, double targetDist) {
 		float rx = (float) orientation.localZ.dot(targetDir);
 		float ry = (float) orientation.localX.dot(targetDir);
 		// Near the target the direction is noise, and it can point backward. The mob keeps its yaw then.
 		if (targetDist >= TURN_DEAD_ZONE) {
 			this.mob.setYRot(this.rotlerp(this.mob.getYRot(), 270.0f - (float) Math.toDegrees(Mth.atan2(rx, ry)), 90.0f));
 		}
+	}
 
-		if (jumpDir == null && this.side != null && targetDist < 0.1D && groundDir == this.side.getOpposite()) {
-			jumpDir = new Vec3(this.side.getStepX(), this.side.getStepY(), this.side.getStepZ());
+	/** Returns the direction of the jump that the mob needs to reach the target, or null. */
+	private @Nullable Vec3 jumpDirection(ClimbState state, Vec3 offset, double targetDist, double mainDistance) {
+		if (this.side == null) {
+			return null;
 		}
-		if (jumpDir == null && this.side != null && Math.abs(state.groundDirection.y) > 0.5f
-			&& (!this.mob.spiders$rules().canAttachToSide(this.mob, this.side)
-				|| !this.mob.spiders$rules().canAttachToSide(this.mob, Direction.getApproximateNearest(dx, dy, dz)))
-			&& this.wantedY > this.mob.getY() + 0.1f && verticalOffset > this.mob.maxUpStep()) {
-			jumpDir = new Vec3(0, 1, 0);
+		if (targetDist < 0.1D && state.groundSide == this.side.getOpposite()) {
+			return new Vec3(this.side.getStepX(), this.side.getStepY(), this.side.getStepZ());
 		}
+		boolean upright = Math.abs(state.groundDirection.y) > 0.5f;
+		if (upright && !this.canAttachToward(offset) && this.wantedY > this.mob.getY() + 0.1f
+			&& mainDistance > this.mob.maxUpStep()) {
+			return new Vec3(0, 1, 0);
+		}
+		return null;
+	}
 
+	/** Returns true if the mob can attach to the path side and to the side toward the target. */
+	private boolean canAttachToward(Vec3 offset) {
+		return this.mob.spiders$rules().canAttachToSide(this.mob, this.side)
+			&& this.mob.spiders$rules().canAttachToSide(this.mob, Direction.getApproximateNearest(offset.x, offset.y, offset.z));
+	}
+
+	/** Moves forward, or starts the jump. */
+	private void advance(double speed, @Nullable Vec3 jumpDir) {
 		this.mob.setZza((float) 1.0);
 		if (jumpDir != null) {
 			this.mob.setSpeed((float) speed * 0.5f);
@@ -170,7 +193,7 @@ public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> 
 		switch (this.side) {
 			case DOWN -> {
 				if (aabb.minY >= b.getY() + shape.max(Direction.Axis.Y) - 0.01D) {
-					ox -= 0.1D;
+					oy -= 0.1D;
 				}
 			}
 			case UP -> {

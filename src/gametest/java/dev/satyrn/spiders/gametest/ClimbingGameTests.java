@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.climb.ClimbState;
+import dev.satyrn.spiders.control.ClimberMoveControl;
+import net.minecraft.util.Mth;
 import dev.satyrn.spiders.path.SurfaceNavigation;
 import dev.satyrn.spiders.net.NameRewrite;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -34,6 +36,24 @@ import static dev.satyrn.spiders.gametest.GameTestSupport.isolate;
 import static dev.satyrn.spiders.gametest.GameTestSupport.surface;
 
 public class ClimbingGameTests {
+	/** A spider on a floor steers straight at a target in front of it. The floor offset must not pull it to the side. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 40, structure = ARENA)
+	public void floorOffsetDoesNotPullSideways(GameTestHelper helper) {
+		Spider spider = idleSpider(helper, 4.5, 0, 2.5);
+		helper.runAfterDelay(10, () -> {
+			helper.assertTrue(spider.onGround(), Component.literal("The spider is not on the floor"));
+			ClimberMoveControl<?> control = (ClimberMoveControl<?>) spider.getMoveControl();
+			spider.setYRot(0.0F);
+			control.setWantedPosition(spider.getX(), spider.getY(), spider.getZ() + 2.0, spider.blockPosition().below(),
+				Direction.DOWN, 1.0);
+			control.tick();
+			float yaw = Mth.wrapDegrees(spider.getYRot());
+			helper.assertTrue(Math.abs(yaw) < 0.5F, Component.literal("The spider turned to " + yaw + " degrees"));
+			helper.succeed();
+		});
+	}
+
 	private static String clientName(Packet<?> packet) {
 		if (!(packet instanceof ClientboundSetEntityDataPacket data)) {
 			return null;

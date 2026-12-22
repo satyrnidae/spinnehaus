@@ -107,6 +107,15 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 		return path;
 	}
 
+	/** Follows a path from probePath. The cell that the goal probed becomes the fallback target. */
+	public boolean moveToProbed(Path path, double speedModifier) {
+		boolean moving = this.moveTo(path, speedModifier);
+		if (moving) {
+			this.fallbackTarget = path.getTarget();
+		}
+		return moving;
+	}
+
 	@Override
 	public @Nullable Path createPath(BlockPos pos, int reachRange) {
 		this.fallbackTarget = pos;

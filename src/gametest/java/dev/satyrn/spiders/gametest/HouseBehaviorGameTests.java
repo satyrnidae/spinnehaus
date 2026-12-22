@@ -291,6 +291,83 @@ public class HouseBehaviorGameTests {
 		helper.succeed();
 	}
 
+	/** Closes the spider in barriers, so that it has no path to any other point. */
+	private static void boxIn(GameTestHelper helper, Spider spider) {
+		BlockPos center = spider.blockPosition();
+		for (BlockPos pos : BlockPos.betweenClosed(center.offset(-1, 0, -1), center.offset(1, 1, 1))) {
+			if (!pos.equals(center)) {
+				helper.getLevel().setBlockAndUpdate(pos, Blocks.BARRIER.defaultBlockState());
+			}
+		}
+	}
+
+	/** Returns the point that the move control steers to. */
+	private static Vec3 wanted(Spider spider) {
+		return new Vec3(spider.getMoveControl().getWantedX(), spider.getMoveControl().getWantedY(),
+			spider.getMoveControl().getWantedZ());
+	}
+
+	/** A point that the retreat rejects does not steer the spider. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void rejectedRetreatPointDoesNotSteer(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
+		Pig pig = webTarget(helper, 7.5);
+		spider.setTarget(pig);
+		((Climber) spider).spiders$state().retreat = true;
+		boxIn(helper, spider);
+		new RetreatGoal(spider).tick();
+		spider.getNavigation().tick();
+		helper.assertTrue(!spider.getMoveControl().hasWanted(),
+			Component.literal("The spider steers to " + wanted(spider)));
+		helper.succeed();
+	}
+
+	/** A spike point that the wander rejects does not steer the spider. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void rejectedSpikePointDoesNotSteer(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
+		SpiderHouse.add(spider, spider.blockPosition());
+		boxIn(helper, spider);
+		WanderAwayGoal goal = new WanderAwayGoal(spider, () -> 1.0, 6, 7, 20);
+		helper.assertTrue(!goal.canUse(), Component.literal("A boxed spider wanders"));
+		spider.getNavigation().tick();
+		helper.assertTrue(!spider.getMoveControl().hasWanted(),
+			Component.literal("The spider steers to " + wanted(spider)));
+		helper.succeed();
+	}
+
+	/** A hop point that the random walk rejects does not replace the target of the spike. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void rejectedHopPointDoesNotSteer(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
+		SpiderHouse.add(spider, spider.blockPosition());
+		WanderAwayGoal goal = new WanderAwayGoal(spider, () -> 1.0, 4, 8, 20, () -> false, () -> 2, 100);
+		boolean started = false;
+		for (int i = 0; i < 50 && !started; i++) {
+			started = goal.canUse();
+		}
+		helper.assertTrue(started, Component.literal("The wander does not start"));
+		goal.start();
+		spider.getNavigation().stop();
+		// The first tick ends the spike and starts the random walk.
+		goal.tick();
+		spider.getNavigation().tick();
+		helper.assertTrue(spider.getMoveControl().hasWanted(), Component.literal("The spike has no target"));
+		Vec3 spike = wanted(spider);
+		boxIn(helper, spider);
+		goal.tick();
+		spider.getNavigation().tick();
+		helper.assertTrue(wanted(spider).equals(spike),
+			Component.literal("The target moved from " + spike + " to " + wanted(spider)));
+		helper.succeed();
+	}
+
 	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void retreatingSpiderFightsWhenCornered(GameTestHelper helper) {

@@ -5,6 +5,8 @@ package dev.satyrn.spiders.house;
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.SpidersConfig;
 import dev.satyrn.spiders.climb.ClimbState;
+import dev.satyrn.spiders.path.SurfaceNavigation;
+import net.minecraft.core.BlockPos;
 import dev.satyrn.spiders.web.SpiderWebs;
 import java.util.EnumSet;
 import net.minecraft.world.entity.LivingEntity;
@@ -87,6 +89,9 @@ public class RetreatGoal extends Goal {
 
 	/** Moves toward the first point away from the target that the spider can reach. Returns false if there is none. */
 	private boolean runAway(LivingEntity target) {
+		if (!(this.spider.getNavigation() instanceof SurfaceNavigation<?> navigation)) {
+			return false;
+		}
 		Vec3 away = this.spider.position().subtract(target.position()).multiply(1.0, 0.0, 1.0);
 		if (away.lengthSqr() < 1.0E-4) {
 			away = new Vec3(1.0, 0.0, 0.0);
@@ -99,9 +104,9 @@ public class RetreatGoal extends Goal {
 				double sin = Math.sin(angle);
 				Vec3 dir = new Vec3(away.x * cos - away.z * sin, 0.0, away.x * sin + away.z * cos);
 				Vec3 point = this.spider.position().add(dir.scale(reach));
-				Path path = this.spider.getNavigation().createPath(point.x, point.y, point.z, 0);
+				Path path = navigation.probePath(BlockPos.containing(point), 0);
 				if (path != null && path.canReach() && target.distanceToSqr(Vec3.atBottomCenterOf(path.getEndNode().asBlockPos())) > now) {
-					return this.spider.getNavigation().moveTo(path, 1.3);
+					return navigation.moveToProbed(path, 1.3);
 				}
 			}
 		}

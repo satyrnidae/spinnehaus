@@ -7,6 +7,7 @@ import dev.satyrn.spiders.climb.ClimbState;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
@@ -83,10 +84,17 @@ public final class SpiderHouse {
 		syncRegistry(spider, cells);
 	}
 
-	/** Copies the cells of the house to the registry of the world. */
+	/**
+	 * Copies the cells of the house to the registry of the world. The loaded members of a shared house get the same cells.
+	 * A member that is not loaded takes them from the registry when it loads.
+	 */
 	private static void syncRegistry(Spider spider, List<BlockPos> cells) {
 		if (spider.level() instanceof ServerLevel level) {
-			HouseRegistry.get(level).set(spider.getUUID(), cells, isSocial(spider));
+			for (UUID member : HouseRegistry.get(level).set(spider.getUUID(), cells, isSocial(spider))) {
+				if (level.getEntity(member) instanceof Spider other) {
+					brain(other).setMemory(HOUSE, List.copyOf(cells));
+				}
+			}
 		}
 	}
 
@@ -501,7 +509,14 @@ public final class SpiderHouse {
 		((Climber) spider).spiders$state().spawnerSpawned = input.getBooleanOr(SPAWNER_KEY, false);
 		// A world from an earlier version has no registry entry. The entity id is set before this method runs.
 		if (spider.isAlive()) {
-			syncRegistry(spider, cells(spider));
+			// Another member may have changed a shared house while this spider was not loaded. The registry is newer then.
+			List<BlockPos> shared = spider.level() instanceof ServerLevel level && !cells(spider).isEmpty()
+				? HouseRegistry.get(level).socialCells(spider.getUUID()) : null;
+			if (shared != null) {
+				brain(spider).setMemory(HOUSE, List.copyOf(shared));
+			} else {
+				syncRegistry(spider, cells(spider));
+			}
 		}
 	}
 }

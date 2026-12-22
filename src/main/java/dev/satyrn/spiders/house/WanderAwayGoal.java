@@ -6,6 +6,7 @@ package dev.satyrn.spiders.house;
 
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.SpidersConfig;
+import dev.satyrn.spiders.path.SurfaceNavigation;
 import java.util.EnumSet;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
@@ -123,7 +124,7 @@ public class WanderAwayGoal extends Goal {
 			double reach = base + this.spider.getRandom().nextDouble() * Math.max(1, this.maxDistance - this.minDistance);
 			double x = center.x + Math.cos(angle) * reach;
 			double z = center.z + Math.sin(angle) * reach;
-			Path path = this.spider.getNavigation().createPath(x, this.spider.getY(), z, 0);
+			Path path = this.probe(BlockPos.containing(x, this.spider.getY(), z));
 			// A path that stops short of the point is good if it still leads far enough from the house.
 			if (path != null && (path.canReach()
 				|| center.distanceTo(Vec3.atCenterOf(path.getEndNode().asBlockPos())) >= base)) {
@@ -139,13 +140,24 @@ public class WanderAwayGoal extends Goal {
 		for (int i = 0; i < HOP_TRIES; i++) {
 			double angle = this.spider.getRandom().nextDouble() * Math.PI * 2.0;
 			double reach = HOP_MIN + this.spider.getRandom().nextDouble() * (HOP_MAX - HOP_MIN);
-			Path path = this.spider.getNavigation().createPath(here.x + Math.cos(angle) * reach, here.y,
-				here.z + Math.sin(angle) * reach, 0);
-			if (path != null && path.getNodeCount() > 1 && this.spider.getNavigation().moveTo(path, SpidersConfig.house.wanderSpeed)) {
+			Path path = this.probe(BlockPos.containing(here.x + Math.cos(angle) * reach, here.y,
+				here.z + Math.sin(angle) * reach));
+			if (path != null && path.getNodeCount() > 1 && this.follow(path)) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/** Tests a cell without a change to the steering of the spider. */
+	private Path probe(BlockPos pos) {
+		return this.spider.getNavigation() instanceof SurfaceNavigation<?> navigation ? navigation.probePath(pos, 0) : null;
+	}
+
+	/** Follows a path that the goal accepted. */
+	private boolean follow(Path path) {
+		return this.spider.getNavigation() instanceof SurfaceNavigation<?> navigation
+			&& navigation.moveToProbed(path, SpidersConfig.house.wanderSpeed);
 	}
 
 	@Override
@@ -156,7 +168,7 @@ public class WanderAwayGoal extends Goal {
 		this.spikesStarted = 1;
 		this.walksStarted = 0;
 		this.spiking = true;
-		this.spider.getNavigation().moveTo(this.path, SpidersConfig.house.wanderSpeed);
+		this.follow(this.path);
 	}
 
 	@Override
@@ -191,7 +203,7 @@ public class WanderAwayGoal extends Goal {
 		}
 		if (--this.walkLeft <= 0) {
 			Path next = this.spikePath();
-			if (next != null && this.spider.getNavigation().moveTo(next, SpidersConfig.house.wanderSpeed)) {
+			if (next != null && this.follow(next)) {
 				this.spikesStarted++;
 				this.spiking = true;
 			} else {

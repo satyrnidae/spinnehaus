@@ -325,56 +325,85 @@ public final class ClimbPhysics {
 			float friction = blockFriction(mob, s, rules);
 			float f = forward * forward + strafe * strafe;
 			if (f >= 1.0E-4F) {
-				f = Math.max(Mth.sqrt(f), 1.0f);
-				float speed = mob.onGround() ? (friction > 0.6f ? mob.getSpeed() * (0.21600002F / (friction * friction * friction))
-					: mob.getSpeed()) : ((LivingEntityInvoker) mob).spiders$flyingSpeed();
-				f = speed / f;
+				f = inputSpeed(mob, friction) / Math.max(Mth.sqrt(f), 1.0f);
 				forward *= f;
 				strafe *= f;
 
 				Vec3 movementOffset = new Vec3(forwardVector.x * forward + strafeVector.x * strafe,
 					forwardVector.y * forward + strafeVector.y * strafe, forwardVector.z * forward + strafeVector.z * strafe);
-
-				Vec3 start = mob.position();
-				Vec3 motion = mob.getDeltaMovement();
-
-				// Probe the actual movement vector
-				mob.move(MoverType.SELF, movementOffset);
-				Vec3 movementDir = mob.position().subtract(start).normalize();
-				mob.setPos(start);
-				mob.setDeltaMovement(motion);
-
-				// Probe the collision normal
-				Vec3 probeVector = new Vec3(
-					Math.abs(movementDir.x) < 0.001D ? -Math.signum(upVector.x) : 0,
-					Math.abs(movementDir.y) < 0.001D ? -Math.signum(upVector.y) : 0,
-					Math.abs(movementDir.z) < 0.001D ? -Math.signum(upVector.z) : 0).normalize().scale(0.0001D);
-				mob.move(MoverType.SELF, probeVector);
-				Vec3 moved = mob.position().subtract(start);
-				Vec3 collisionNormal = new Vec3(
-					Math.abs(moved.x - probeVector.x) > 0.000001D ? Math.signum(-probeVector.x) : 0,
-					Math.abs(moved.y - probeVector.y) > 0.000001D ? Math.signum(-probeVector.y) : 0,
-					Math.abs(moved.z - probeVector.z) > 0.000001D ? Math.signum(-probeVector.z) : 0).normalize();
-				mob.setPos(start);
-				mob.setDeltaMovement(motion);
-
-				// Movement vector projected to the surface
-				Vec3 surfaceMovementDir = movementDir.subtract(collisionNormal.scale(collisionNormal.dot(movementDir))).normalize();
-				boolean isInnerCorner = Math.abs(collisionNormal.x) + Math.abs(collisionNormal.y)
-					+ Math.abs(collisionNormal.z) > 1.0001f;
-				// Do not project across an inner corner, or the mob gets stuck in the corner
-				if (!isInnerCorner) {
-					movementDir = surfaceMovementDir;
-				}
-				// Remove the sticking force along the surface movement
-				stickingForce = stickingForce.subtract(surfaceMovementDir.scale(surfaceMovementDir.normalize().dot(stickingForce)));
 				float moveSpeed = Mth.sqrt(forward * forward + strafe * strafe);
-				mob.setDeltaMovement(mob.getDeltaMovement().add(movementDir.scale(moveSpeed)));
+				stickingForce = accelerate(mob, movementOffset, moveSpeed, upVector, stickingForce);
 			}
 		}
 
 		mob.setDeltaMovement(mob.getDeltaMovement().add(stickingForce));
+		moveAndRecordSides(mob, s);
+		Vec3 motion = applyDrag(mob, s, rules, upVector);
+		followSurface(mob, s, upVector, motion);
+		mob.calculateEntityAnimation(true);
+	}
 
+	/** Returns the speed that the movement input of the mob gives on its surface. */
+	private static float inputSpeed(Mob mob, float friction) {
+		if (!mob.onGround()) {
+			return ((LivingEntityInvoker) mob).spiders$flyingSpeed();
+		}
+		return friction > 0.6f ? mob.getSpeed() * (0.21600002F / (friction * friction * friction)) : mob.getSpeed();
+	}
+
+	/**
+	 * Adds the movement input to the motion of the mob, along the surface. Returns the sticking force without its part
+	 * along the surface movement.
+	 */
+	private static Vec3 accelerate(Mob mob, Vec3 movementOffset, float moveSpeed, Vec3 upVector, Vec3 stickingForce) {
+		Vec3 movementDir = probeMovement(mob, movementOffset);
+		Vec3 collisionNormal = probeCollisionNormal(mob, movementDir, upVector);
+
+		// Movement vector projected to the surface
+		Vec3 surfaceMovementDir = movementDir.subtract(collisionNormal.scale(collisionNormal.dot(movementDir))).normalize();
+		boolean isInnerCorner = Math.abs(collisionNormal.x) + Math.abs(collisionNormal.y)
+			+ Math.abs(collisionNormal.z) > 1.0001f;
+		// Do not project across an inner corner, or the mob gets stuck in the corner
+		if (!isInnerCorner) {
+			movementDir = surfaceMovementDir;
+		}
+		mob.setDeltaMovement(mob.getDeltaMovement().add(movementDir.scale(moveSpeed)));
+		// Remove the sticking force along the surface movement
+		return stickingForce.subtract(surfaceMovementDir.scale(surfaceMovementDir.normalize().dot(stickingForce)));
+	}
+
+	/** Returns the direction in which the mob would move. The mob does not move. */
+	private static Vec3 probeMovement(Mob mob, Vec3 movementOffset) {
+		Vec3 start = mob.position();
+		Vec3 motion = mob.getDeltaMovement();
+		mob.move(MoverType.SELF, movementOffset);
+		Vec3 movementDir = mob.position().subtract(start).normalize();
+		mob.setPos(start);
+		mob.setDeltaMovement(motion);
+		return movementDir;
+	}
+
+	/** Returns the normal of the surfaces that stop a small move toward the ground. The mob does not move. */
+	private static Vec3 probeCollisionNormal(Mob mob, Vec3 movementDir, Vec3 upVector) {
+		Vec3 start = mob.position();
+		Vec3 motion = mob.getDeltaMovement();
+		Vec3 probeVector = new Vec3(
+			Math.abs(movementDir.x) < 0.001D ? -Math.signum(upVector.x) : 0,
+			Math.abs(movementDir.y) < 0.001D ? -Math.signum(upVector.y) : 0,
+			Math.abs(movementDir.z) < 0.001D ? -Math.signum(upVector.z) : 0).normalize().scale(0.0001D);
+		mob.move(MoverType.SELF, probeVector);
+		Vec3 moved = mob.position().subtract(start);
+		Vec3 collisionNormal = new Vec3(
+			Math.abs(moved.x - probeVector.x) > 0.000001D ? Math.signum(-probeVector.x) : 0,
+			Math.abs(moved.y - probeVector.y) > 0.000001D ? Math.signum(-probeVector.y) : 0,
+			Math.abs(moved.z - probeVector.z) > 0.000001D ? Math.signum(-probeVector.z) : 0).normalize();
+		mob.setPos(start);
+		mob.setDeltaMovement(motion);
+		return collisionNormal;
+	}
+
+	/** Moves the mob by its motion, and records the sides that stop it. */
+	private static void moveAndRecordSides(Mob mob, ClimbState s) {
 		Vec3 before = mob.position();
 		Vec3 motion = mob.getDeltaMovement();
 		mob.move(MoverType.SELF, motion);
@@ -385,20 +414,30 @@ public final class ClimbPhysics {
 			Math.abs(after.x - before.x - motion.x) > 0.001D ? -Math.signum(motion.x) : 0,
 			Math.abs(after.y - before.y - motion.y) > 0.001D ? -Math.signum(motion.y) : 0,
 			Math.abs(after.z - before.z - motion.z) > 0.001D ? -Math.signum(motion.z) : 0);
+	}
 
+	/**
+	 * Slows the motion along the surface by the friction of the block, and across it by the air. Returns the motion before
+	 * the drag.
+	 */
+	private static Vec3 applyDrag(Mob mob, ClimbState s, ClimbRules rules, Vec3 upVector) {
 		float slipperiness = 0.91f;
 		if (mob.onGround()) {
 			mob.resetFallDistance();
 			slipperiness = blockFriction(mob, s, rules) * 0.91f;
 		}
 
-		motion = mob.getDeltaMovement();
+		Vec3 motion = mob.getDeltaMovement();
 		Vec3 orthogonalMotion = upVector.scale(upVector.dot(motion));
 		Vec3 tangentialMotion = motion.subtract(orthogonalMotion);
 		mob.setDeltaMovement(tangentialMotion.x * slipperiness + orthogonalMotion.x * 0.98f,
 			tangentialMotion.y * slipperiness + orthogonalMotion.y * 0.98f,
 			tangentialMotion.z * slipperiness + orthogonalMotion.z * 0.98f);
+		return motion;
+	}
 
+	/** Moves the mob to the new surface if it left the surface that stopped it in the move before. */
+	private static void followSurface(Mob mob, ClimbState s, Vec3 upVector, Vec3 motion) {
 		boolean detachedX = s.attachedSides.x != s.prevAttachedSides.x && Math.abs(s.attachedSides.x) < 0.001D;
 		boolean detachedY = s.attachedSides.y != s.prevAttachedSides.y && Math.abs(s.attachedSides.y) < 0.001D;
 		boolean detachedZ = s.attachedSides.z != s.prevAttachedSides.z && Math.abs(s.attachedSides.z) < 0.001D;
@@ -406,8 +445,6 @@ public final class ClimbPhysics {
 		if (detachedX || detachedY || detachedZ) {
 			attachToNewSurface(mob, s, upVector, motion, detachedX, detachedY, detachedZ);
 		}
-
-		mob.calculateEntityAnimation(true);
 	}
 
 	private static void attachToNewSurface(Mob mob, ClimbState s, Vec3 upVector, Vec3 motion, boolean detachedX,

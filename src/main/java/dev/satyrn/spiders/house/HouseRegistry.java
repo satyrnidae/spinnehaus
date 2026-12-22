@@ -22,6 +22,7 @@ import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
+import org.jspecify.annotations.Nullable;
 
 public class HouseRegistry extends SavedData {
 	/** The value of abandonedAt for an active house. */
@@ -73,9 +74,24 @@ public class HouseRegistry extends SavedData {
 		this.set(owner, cells, false);
 	}
 
-	/** Sets the cells of the active house of the owner. A social owner may share the house. */
-	public void set(UUID owner, List<BlockPos> cells, boolean social) {
+	/**
+	 * Sets the cells of the active house of the owner. A social owner may share the house. A new list of cells also goes to
+	 * the other members of a shared house, but an empty list removes the entry of the owner only. Returns the other members
+	 * that got the new cells.
+	 */
+	public List<UUID> set(UUID owner, List<BlockPos> cells, boolean social) {
 		Entry old = this.houses.get(owner);
+		List<UUID> members = new ArrayList<>();
+		if (social && !cells.isEmpty() && old != null && old.abandonedAt() == ACTIVE && !old.cells().equals(cells)) {
+			for (Entry entry : new ArrayList<>(this.houses.values())) {
+				if (!entry.owner().equals(owner) && entry.abandonedAt() == ACTIVE && entry.social()
+					&& entry.cells().equals(old.cells())) {
+					this.houses.put(entry.owner(), new Entry(entry.owner(), List.copyOf(cells), ACTIVE, true, entry.kills()));
+					members.add(entry.owner());
+					this.setDirty();
+				}
+			}
+		}
 		// A change of the cells keeps the kills of an active house. An abandoned house has none.
 		int kills = old != null && old.abandonedAt() == ACTIVE ? old.kills() : 0;
 		Entry previous = cells.isEmpty() ? this.houses.remove(owner)
@@ -84,6 +100,13 @@ public class HouseRegistry extends SavedData {
 			|| previous.social() != social) || previous == null && !cells.isEmpty()) {
 			this.setDirty();
 		}
+		return members;
+	}
+
+	/** Returns the cells of the active social house of the owner, or null if the owner has no such house. */
+	public @Nullable List<BlockPos> socialCells(UUID owner) {
+		Entry entry = this.houses.get(owner);
+		return entry == null || entry.abandonedAt() != ACTIVE || !entry.social() ? null : entry.cells();
 	}
 
 	/**

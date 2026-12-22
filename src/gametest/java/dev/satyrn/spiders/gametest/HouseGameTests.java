@@ -163,6 +163,51 @@ public class HouseGameTests {
 		helper.succeed();
 	}
 
+	/** A web that one member adds goes to the house of each member. The members keep one house and one kill count. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void sharedHouseStaysSharedAfterNewWeb(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		CaveSpider first = caveSpider(helper, 2.5, 0, 2.5);
+		CaveSpider second = caveSpider(helper, 4.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		BlockPos added = absolute(helper, 2, 1, 2);
+		SpiderHouse.add(first, cell);
+		helper.assertTrue(SpiderHouse.joinShared(helper.getLevel(), second), Component.literal("The cave spider did not join"));
+		SpiderHouse.add(second, added);
+		helper.assertTrue(SpiderHouse.cells(first).equals(List.of(cell, added)),
+			Component.literal("The house of the first member is " + SpiderHouse.cells(first)));
+		HouseRegistry registry = HouseRegistry.get(helper.getLevel());
+		helper.assertTrue(registry.sharesHouse(first.getUUID(), second.getUUID()), Component.literal("The house split"));
+		registry.recordKill(first.getUUID());
+		helper.assertTrue(registry.kills(second.getUUID()) == 1, Component.literal("The members have different kills"));
+		helper.succeed();
+	}
+
+	/** A member that loads with old cells takes the cells of the shared house. It does not replace them. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void reloadedMemberTakesSharedHouse(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		CaveSpider first = caveSpider(helper, 2.5, 0, 2.5);
+		CaveSpider second = caveSpider(helper, 4.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		BlockPos added = absolute(helper, 2, 1, 2);
+		SpiderHouse.add(first, cell);
+		SpiderHouse.joinShared(helper.getLevel(), second);
+		TagValueOutput out = TagValueOutput
+			.createWithContext(ProblemReporter.DISCARDING, helper.getLevel().registryAccess());
+		SpiderHouse.save(second, out);
+		SpiderHouse.add(first, added);
+		SpiderHouse.load(second, TagValueInput.create(ProblemReporter.DISCARDING,
+			helper.getLevel().registryAccess(), out.buildResult()));
+		helper.assertTrue(SpiderHouse.cells(second).equals(List.of(cell, added)),
+			Component.literal("The loaded house is " + SpiderHouse.cells(second)));
+		helper.assertTrue(HouseRegistry.get(helper.getLevel()).sharesHouse(first.getUUID(), second.getUUID()),
+			Component.literal("The house split"));
+		helper.succeed();
+	}
+
 	/** A shared house stays active when one member dies. Its webs stay after the timeout. */
 	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
