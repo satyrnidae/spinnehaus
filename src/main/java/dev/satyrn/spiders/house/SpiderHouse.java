@@ -191,7 +191,7 @@ public final class SpiderHouse {
 	 */
 	public static void destroyed(Spider spider, LivingEntity culprit) {
 		ClimbState state = ((Climber) spider).spiders$state();
-		boolean fled = state.fleeing;
+		boolean fled = state.behavior.fleeing;
 		boolean react = fled || isAtHome(spider);
 		setCells(spider, List.of());
 		if (!react || !spider.isAlive()) {
@@ -202,7 +202,7 @@ public final class SpiderHouse {
 		if (valid) {
 			spider.setTarget(culprit);
 		}
-		state.retreat = fled;
+		state.behavior.retreat = fled;
 	}
 
 	/** Returns the cell of the house that is the closest to the average of all cells, or null if the spider has no house. */
@@ -233,11 +233,11 @@ public final class SpiderHouse {
 	public static void noteTarget(Spider spider, LivingEntity target) {
 		ClimbState state = ((Climber) spider).spiders$state();
 		if (!(target instanceof Player)) {
-			state.playerTargetTicks = 0;
+			state.behavior.playerTargetTicks = 0;
 			return;
 		}
-		state.playerTargetTicks++;
-		if (state.playerTargetTicks >= PERSIST_TARGET_TICKS && !cells(spider).isEmpty()) {
+		state.behavior.playerTargetTicks++;
+		if (state.behavior.playerTargetTicks >= PERSIST_TARGET_TICKS && !cells(spider).isEmpty()) {
 			spider.setPersistenceRequired();
 		}
 	}
@@ -270,12 +270,12 @@ public final class SpiderHouse {
 		ClimbState state = ((Climber) spider).spiders$state();
 		if (isAtHome(spider)) {
 			if (spider.getHealth() >= spider.getMaxHealth()) {
-				state.emboldened = false;
+				state.behavior.emboldened = false;
 			}
 			spider.addEffect(new MobEffectInstance(MobEffects.REGENERATION, SpidersConfig.house.regenTicks, 0, false, true));
 			applyHouseBuff(spider);
 		}
-		if (state.emboldened) {
+		if (state.behavior.emboldened) {
 			int ticks = boldTicks(spider.level().getDifficulty());
 			spider.addEffect(new MobEffectInstance(MobEffects.STRENGTH, ticks, 0));
 			spider.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, ticks, 0));
@@ -295,7 +295,7 @@ public final class SpiderHouse {
 			return;
 		}
 		boolean social = isSocial(spider);
-		((Climber) spider).spiders$state().buffKills = kills;
+		((Climber) spider).spiders$state().behavior.buffKills = kills;
 		giveBuff(spider, MobEffects.STRENGTH, HouseBuff.strength(kills, social), MobEffectInstance.INFINITE_DURATION);
 		giveBuff(spider, MobEffects.RESISTANCE, HouseBuff.resistance(kills, social), MobEffectInstance.INFINITE_DURATION);
 	}
@@ -327,7 +327,7 @@ public final class SpiderHouse {
 		}
 		ClimbState state = ((Climber) spider).spiders$state();
 		HouseRegistry registry = HouseRegistry.get(level);
-		int kills = Math.max(1, Math.max(state.buffKills, registry.kills(spider.getUUID())));
+		int kills = Math.max(1, Math.max(state.behavior.buffKills, registry.kills(spider.getUUID())));
 		int perKill = isSocial(spider) ? SpidersConfig.house.socialBuffTicksPerKill : SpidersConfig.house.buffTicksPerKill;
 		int ticks = HouseBuff.cap(kills) * perKill;
 		if (strengthEnds) {
@@ -337,7 +337,7 @@ public final class SpiderHouse {
 			giveBuff(spider, MobEffects.RESISTANCE, resistance.getAmplifier() + 1, ticks);
 		}
 		registry.clearKills(spider.getUUID());
-		state.buffKills = 0;
+		state.behavior.buffKills = 0;
 	}
 
 	/** Returns the duration of Strength and Resistance of a bold spider in ticks for the difficulty. */
@@ -499,14 +499,14 @@ public final class SpiderHouse {
 
 	public static void save(Spider spider, ValueOutput output) {
 		output.store(BRAIN_KEY, Brain.Packed.CODEC, brain(spider).pack());
-		output.putBoolean(SPAWNER_KEY, ((Climber) spider).spiders$state().spawnerSpawned);
+		output.putBoolean(SPAWNER_KEY, ((Climber) spider).spiders$state().behavior.spawnerSpawned);
 	}
 
 	public static void load(Spider spider, ValueInput input) {
 		Brain.Packed packed = input.read(BRAIN_KEY, Brain.Packed.CODEC)
 			.or(() -> input.read(OLD_BRAIN_KEY, Brain.Packed.CODEC)).orElse(Brain.Packed.EMPTY);
 		((Climber) spider).spiders$setBrain(newBrain(spider, packed));
-		((Climber) spider).spiders$state().spawnerSpawned = input.getBooleanOr(SPAWNER_KEY, false);
+		((Climber) spider).spiders$state().behavior.spawnerSpawned = input.getBooleanOr(SPAWNER_KEY, false);
 		// A world from an earlier version has no registry entry. The entity id is set before this method runs.
 		if (spider.isAlive()) {
 			// Another member may have changed a shared house while this spider was not loaded. The registry is newer then.

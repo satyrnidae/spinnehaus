@@ -4,12 +4,15 @@ package dev.satyrn.spiders;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class SpidersConfig {
 	/** If true, a spider does not cling to walls where rain falls. */
@@ -131,9 +134,9 @@ public final class SpidersConfig {
 	/** The options of the idle webs and the house of a spider. */
 	public static House house = new House();
 
-	/** The options of the pounce from a wall or a ceiling. */
+	/** The options of the pounce. */
 	public static final class Pounce {
-		/** If true, a spider on a wall or a ceiling may leap at its target. */
+		/** If true, a spider may leap at its target from any surface. */
 		public boolean enabled = true;
 		/** The largest distance of a pounce, in blocks. */
 		public double range = 16.0;
@@ -143,7 +146,7 @@ public final class SpidersConfig {
 		public int webWaitTicks = 10;
 	}
 
-	/** The options of the pounce from a wall or a ceiling. */
+	/** The options of the pounce. */
 	public static Pounce pounce = new Pounce();
 
 	/** The random scale of an entity type at spawn. */
@@ -172,6 +175,7 @@ public final class SpidersConfig {
 		return map;
 	}
 
+	private static final Logger LOGGER = LoggerFactory.getLogger("spiders");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
 	private SpidersConfig() {
@@ -195,21 +199,27 @@ public final class SpidersConfig {
 		if (data != null) {
 			preventClimbingInRain = data.preventClimbingInRain;
 			if (data.deepCaveSpiders != null) {
-				deepCaveSpiders = data.deepCaveSpiders;
+				deepCaveSpiders = checked(data.deepCaveSpiders);
 			}
 			if (data.webThrow != null) {
-				webThrow = data.webThrow;
+				webThrow = checked(data.webThrow, new WebThrow());
 			}
 			if (data.house != null) {
-				house = data.house;
+				house = checked(data.house, new House());
 			}
 			if (data.pounce != null) {
-				pounce = data.pounce;
+				pounce = checked(data.pounce, new Pounce());
 			}
 			if (data.scales != null) {
 				// An entry in the file replaces the default of its id. The defaults of the other ids stay.
 				Map<String, Scale> merged = defaultScales();
-				merged.putAll(data.scales);
+				data.scales.forEach((id, scale) -> {
+					if (scale != null && scale.min > 0 && scale.max >= scale.min) {
+						merged.put(id, scale);
+					} else {
+						LOGGER.warn("spiders.json: bad scale for {}, ignored", id);
+					}
+				});
 				scales = merged;
 			}
 		}
@@ -223,6 +233,47 @@ public final class SpidersConfig {
 		return GSON.toJson(all);
 	}
 
+	/** A null value in the file replaces the default, so put the default back. */
+	private static DeepCaveSpiders checked(DeepCaveSpiders rule) {
+		DeepCaveSpiders defaults = new DeepCaveSpiders();
+		if (rule.dimensions == null) {
+			rule.dimensions = defaults.dimensions;
+		}
+		if (rule.biomes == null) {
+			rule.biomes = defaults.biomes;
+		}
+		if (rule.curve == null) {
+			rule.curve = defaults.curve;
+		}
+		rule.easyChance = checked("easyChance", rule.easyChance, defaults.easyChance);
+		rule.normalChance = checked("normalChance", rule.normalChance, defaults.normalChance);
+		rule.hardChance = checked("hardChance", rule.hardChance, defaults.hardChance);
+		return rule;
+	}
+
+	private static double checked(String name, double value, double fallback) {
+		if (value >= 0) {
+			return value;
+		}
+		LOGGER.warn("spiders.json: {} is negative, the default applies", name);
+		return fallback;
+	}
+
+	/** Puts the default back for each negative number of a section. No option of these sections may be negative. */
+	private static <T> T checked(T section, T defaults) {
+		for (Field field : section.getClass().getFields()) {
+			try {
+				if (field.get(section) instanceof Number value && !(value.doubleValue() >= 0)) {
+					LOGGER.warn("spiders.json: {} is negative, the default applies", field.getName());
+					field.set(section, field.get(defaults));
+				}
+			} catch (IllegalAccessException e) {
+				throw new IllegalStateException(e);
+			}
+		}
+		return section;
+	}
+
 	public static void load() {
 		Path file = FabricLoader.getInstance().getConfigDir().resolve("spiders.json");
 		try {
@@ -232,7 +283,7 @@ public final class SpidersConfig {
 				Files.writeString(file, merged);
 			}
 		} catch (IOException | RuntimeException e) {
-			// Keep the defaults if the file is unreadable.
+			LOGGER.warn("Cannot read or write {}. The defaults apply.", file, e);
 		}
 	}
 }

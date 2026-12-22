@@ -46,13 +46,13 @@ public class HouseBehaviorGameTests {
 		SpiderHouse.add(spider, cell);
 		spider.teleportTo(cell.getX() + 0.5, cell.getY(), cell.getZ() + 0.5);
 		new ReturnHouseGoal(spider, ReturnHouseGoal.Health.FULL).stop();
-		int wait = ((Climber) spider).spiders$state().homeUntil - spider.tickCount;
+		int wait = ((Climber) spider).spiders$state().behavior.homeUntil - spider.tickCount;
 		helper.assertTrue(wait >= 200 && wait <= 1200, Component.literal("The wait is " + wait + " ticks"));
 		WanderAwayGoal wandering = new WanderAwayGoal(spider, () -> 1.0, 4, 8, 20);
 		for (int i = 0; i < 20; i++) {
 			helper.assertTrue(!wandering.canUse(), Component.literal("The spider leaves during the wait"));
 		}
-		((Climber) spider).spiders$state().homeUntil = 0;
+		((Climber) spider).spiders$state().behavior.homeUntil = 0;
 		spider.setHealth(spider.getMaxHealth() - 1.0F);
 		for (int i = 0; i < 20; i++) {
 			helper.assertTrue(!wandering.canUse(), Component.literal("A hurt spider leaves"));
@@ -75,12 +75,12 @@ public class HouseBehaviorGameTests {
 		BlockPos cell = absolute(helper, 12, 0, 2);
 		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
 		SpiderHouse.add(spider, cell);
-		((Climber) spider).spiders$state().wandering = true;
+		((Climber) spider).spiders$state().behavior.wandering = true;
 		helper.assertTrue(!new ReturnHouseGoal(spider, ReturnHouseGoal.Health.DAY, () -> false).canUse(),
 			Component.literal("The daylight goal runs at night"));
 		helper.assertTrue(new ReturnHouseGoal(spider, ReturnHouseGoal.Health.DAY, () -> true).canUse(),
 			Component.literal("The daylight goal does not run during a wander in daylight"));
-		((Climber) spider).spiders$state().wandering = false;
+		((Climber) spider).spiders$state().behavior.wandering = false;
 		spider.teleportTo(cell.getX() + 0.5, cell.getY(), cell.getZ() + 0.5);
 		WanderAwayGoal wandering =
 			new WanderAwayGoal(spider, () -> 1.0, 4, 8, 20, () -> true);
@@ -195,7 +195,7 @@ public class HouseBehaviorGameTests {
 	public void emboldenedSpiderFleesAtLowerHealth(GameTestHelper helper) {
 		Spider spider = hurtSpiderWithHouse(helper, 0.4);
 		helper.assertTrue(new FleeToHouseGoal(spider).canUse(), Component.literal("A hurt spider does not flee"));
-		((Climber) spider).spiders$state().emboldened = true;
+		((Climber) spider).spiders$state().behavior.emboldened = true;
 		helper.assertTrue(!new FleeToHouseGoal(spider).canUse(), Component.literal("A bold spider flees at 40 percent"));
 		spider.setHealth(spider.getMaxHealth() * 0.2F);
 		helper.assertTrue(new FleeToHouseGoal(spider).canUse(), Component.literal("A bold spider does not flee at 20 percent"));
@@ -210,14 +210,16 @@ public class HouseBehaviorGameTests {
 		spider.teleportTo(home.x, home.y, home.z);
 		FleeToHouseGoal goal = new FleeToHouseGoal(spider);
 		goal.stop();
-		helper.assertTrue(((Climber) spider).spiders$state().emboldened, Component.literal("The spider is not bold after it left"));
+		helper.assertTrue(((Climber) spider).spiders$state().behavior.emboldened,
+			Component.literal("The spider is not bold after it left"));
 		spider.setHealth(spider.getMaxHealth());
 		SpiderHouse.tickHome(spider);
-		helper.assertTrue(!((Climber) spider).spiders$state().emboldened, Component.literal("A healed spider is still bold"));
+		helper.assertTrue(!((Climber) spider).spiders$state().behavior.emboldened,
+			Component.literal("A healed spider is still bold"));
 		helper.assertTrue(!spider.hasEffect(MobEffects.STRENGTH),
 			Component.literal("A spider that is not bold has Strength"));
 		spider.setHealth(spider.getMaxHealth() * 0.5F);
-		((Climber) spider).spiders$state().emboldened = true;
+		((Climber) spider).spiders$state().behavior.emboldened = true;
 		SpiderHouse.tickHome(spider);
 		helper.assertTrue(spider.hasEffect(MobEffects.RESISTANCE),
 			Component.literal("A bold spider has no Resistance"));
@@ -245,7 +247,8 @@ public class HouseBehaviorGameTests {
 		SpiderHouse.destroyed(spider, culprit);
 		helper.assertTrue(SpiderHouse.cells(spider).isEmpty(), Component.literal("The house memory is not cleared"));
 		helper.assertTrue(spider.getTarget() == culprit, Component.literal("The spider does not fight the culprit"));
-		helper.assertTrue(!((Climber) spider).spiders$state().retreat, Component.literal("A spider that did not flee runs away"));
+		helper.assertTrue(!((Climber) spider).spiders$state().behavior.retreat,
+			Component.literal("A spider that did not flee runs away"));
 		helper.succeed();
 	}
 
@@ -260,7 +263,8 @@ public class HouseBehaviorGameTests {
 		goal.start();
 		SpiderHouse.destroyed(spider, culprit);
 		helper.assertTrue(SpiderHouse.cells(spider).isEmpty(), Component.literal("The house memory is not cleared"));
-		helper.assertTrue(((Climber) spider).spiders$state().retreat, Component.literal("A spider that fled does not run away"));
+		helper.assertTrue(((Climber) spider).spiders$state().behavior.retreat,
+			Component.literal("A spider that fled does not run away"));
 		helper.succeed();
 	}
 
@@ -287,7 +291,8 @@ public class HouseBehaviorGameTests {
 		helper.getLevel().setBlockAndUpdate(absolute(helper, 12, 0, 2), Blocks.AIR.defaultBlockState());
 		SpiderHouse.prune(helper.getLevel(), spider);
 		helper.assertTrue(SpiderHouse.cells(spider).isEmpty(), Component.literal("The house memory is not cleared"));
-		helper.assertTrue(((Climber) spider).spiders$state().retreat, Component.literal("The spider does not run away"));
+		helper.assertTrue(((Climber) spider).spiders$state().behavior.retreat,
+			Component.literal("The spider does not run away"));
 		helper.succeed();
 	}
 
@@ -315,7 +320,7 @@ public class HouseBehaviorGameTests {
 		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
 		Pig pig = webTarget(helper, 7.5);
 		spider.setTarget(pig);
-		((Climber) spider).spiders$state().retreat = true;
+		((Climber) spider).spiders$state().behavior.retreat = true;
 		boxIn(helper, spider);
 		new RetreatGoal(spider).tick();
 		spider.getNavigation().tick();
@@ -375,11 +380,61 @@ public class HouseBehaviorGameTests {
 		Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(3.5, 0, 2.5));
 		pig.setNoAi(true);
 		spider.setTarget(pig);
-		((Climber) spider).spiders$state().retreat = true;
+		((Climber) spider).spiders$state().behavior.retreat = true;
 		RetreatGoal goal = new RetreatGoal(spider);
 		helper.assertTrue(goal.canUse(), Component.literal("The retreat does not start"));
 		goal.tick();
-		helper.assertTrue(!((Climber) spider).spiders$state().retreat, Component.literal("A cornered spider keeps running"));
+		helper.assertTrue(!((Climber) spider).spiders$state().behavior.retreat,
+			Component.literal("A cornered spider keeps running"));
+		helper.succeed();
+	}
+
+	/** After a failed search for a way away, the spider waits before it searches again. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 40, structure = ARENA)
+	public void retreatWaitsAfterAFailedSearch(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
+		spider.setTarget(webTarget(helper, 13.5));
+		// The spider must stand on the floor, or it finds no path at all.
+		helper.runAfterDelay(10, () -> {
+			((Climber) spider).spiders$state().behavior.retreat = true;
+			BlockPos center = spider.blockPosition();
+			boxIn(helper, spider);
+			RetreatGoal goal = new RetreatGoal(spider);
+			goal.start();
+			goal.tick();
+			helper.assertTrue(spider.getNavigation().isDone(), Component.literal("The boxed spider found a way"));
+			for (BlockPos pos : BlockPos.betweenClosed(center.offset(-1, 0, -1), center.offset(1, 1, 1))) {
+				helper.getLevel().setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+			}
+			goal.tick();
+			helper.assertTrue(spider.getNavigation().isDone(), Component.literal("The spider searched again at once"));
+			RetreatGoal fresh = new RetreatGoal(spider);
+			fresh.start();
+			fresh.tick();
+			helper.assertTrue(!spider.getNavigation().isDone(), Component.literal("The open floor has no way away"));
+			helper.succeed();
+		});
+	}
+
+	/** Failed attempts in one tick do not count as a stuck time. */
+	@SuppressWarnings("unused")
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void retreatStuckTimeCountsTicks(GameTestHelper helper) {
+		buildWebFloor(helper);
+		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
+		Pig pig = webTarget(helper, 7.5);
+		spider.setTarget(pig);
+		((Climber) spider).spiders$state().behavior.retreat = true;
+		boxIn(helper, spider);
+		RetreatGoal goal = new RetreatGoal(spider);
+		goal.start();
+		for (int i = 0; i < 3; i++) {
+			goal.tick();
+		}
+		helper.assertTrue(((Climber) spider).spiders$state().behavior.retreat,
+			Component.literal("The spider fights too early"));
 		helper.succeed();
 	}
 
@@ -391,20 +446,21 @@ public class HouseBehaviorGameTests {
 		// The room is 3 blocks wide, so a random direction often has no path. The chance stays 1 until the spider wanders.
 		boolean[] wandered = {false};
 		access.spiders$goalSelector().addGoal(4, new WanderAwayGoal(spider, () -> {
-			wandered[0] |= ((Climber) spider).spiders$state().wandering;
+			wandered[0] |= ((Climber) spider).spiders$state().behavior.wandering;
 			return wandered[0] ? 0.0 : 1.0;
 		}, 6, 7, 20));
 		access.spiders$goalSelector().addGoal(4, new ReturnHouseGoal(spider));
 		BlockPos cell = absolute(helper, 12, 0, 2);
 		boolean[] away = {false};
 		helper.onEachTick(() -> {
-			wandered[0] |= ((Climber) spider).spiders$state().wandering;
+			wandered[0] |= ((Climber) spider).spiders$state().behavior.wandering;
 			double distance = spider.position().distanceTo(Vec3.atCenterOf(cell));
 			if (distance > 5.5) {
 				away[0] = true;
 			}
 			if (away[0] && distance < 4.0) {
-				helper.assertTrue(!((Climber) spider).spiders$state().wandering, Component.literal("The spider still wanders"));
+				helper.assertTrue(!((Climber) spider).spiders$state().behavior.wandering,
+					Component.literal("The spider still wanders"));
 				helper.succeed();
 			}
 		});
@@ -415,7 +471,7 @@ public class HouseBehaviorGameTests {
 	public void wanderingSpiderIsNotCalledHome(GameTestHelper helper) {
 		Spider spider = hurtSpiderWithHouse(helper, 1.0);
 		helper.assertTrue(new ReturnHouseGoal(spider).canUse(), Component.literal("The spider is not called home"));
-		((Climber) spider).spiders$state().wandering = true;
+		((Climber) spider).spiders$state().behavior.wandering = true;
 		helper.assertTrue(!new ReturnHouseGoal(spider).canUse(), Component.literal("A wandering spider is called home"));
 		helper.succeed();
 	}

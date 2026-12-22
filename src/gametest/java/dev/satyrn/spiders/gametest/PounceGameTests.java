@@ -61,7 +61,7 @@ public class PounceGameTests {
 			}
 			if (run.leapTick < 0 && spider.getY() < run.hangY - 0.5) {
 				run.leapTick = tick - run.armedTick;
-				run.webTickAtLeap = state.nextWebTick;
+				run.webTickAtLeap = state.behavior.nextWebTick;
 			}
 			if (!run.done && tick - run.armedTick >= window) {
 				run.done = true;
@@ -151,7 +151,7 @@ public class PounceGameTests {
 			if (!leapt[0] && spider.getY() > floorY + 0.15) {
 				// The flat flight to a target on the same level peaks a few tenths of a block above the floor.
 				leapt[0] = true;
-				webAtLeap[0] = ((Climber) spider).spiders$state().nextWebTick;
+				webAtLeap[0] = ((Climber) spider).spiders$state().behavior.nextWebTick;
 			}
 		});
 		helper.runAfterDelay(160, () -> {

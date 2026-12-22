@@ -56,7 +56,7 @@ public final class SpiderWebs {
 
 	/** Returns true if the mob may throw at the target now: the cooldown is over and the target is in range and in view. */
 	public static boolean ready(Mob mob, LivingEntity target) {
-		if (!canThrow(mob) || mob.tickCount < ((Climber) mob).spiders$state().nextWebTick) {
+		if (!canThrow(mob) || mob.tickCount < ((Climber) mob).spiders$state().behavior.nextWebTick) {
 			return false;
 		}
 		double range = SpidersConfig.webThrow.range;
@@ -70,7 +70,7 @@ public final class SpiderWebs {
 		if (!ready(mob, target)) {
 			return false;
 		}
-		((Climber) mob).spiders$state().nextWebTick = mob.tickCount + SpidersConfig.webThrow.cooldownTicks;
+		((Climber) mob).spiders$state().behavior.nextWebTick = mob.tickCount + SpidersConfig.webThrow.cooldownTicks;
 		Snowball web = new Snowball(mob.level(), mob, new ItemStack(Items.COBWEB));
 		double dx = target.getX() - mob.getX();
 		double dy = target.getEyeY() - 1.1 - web.getY();

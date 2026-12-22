@@ -22,7 +22,7 @@ public final class SpawnHooks {
 	/** Marks a spawner spawn and gives a spider its random scale. */
 	public static void apply(Mob mob, EntitySpawnReason reason) {
 		if (mob instanceof Climber climber && EntitySpawnReason.isSpawner(reason)) {
-			climber.spiders$state().spawnerSpawned = true;
+			climber.spiders$state().behavior.spawnerSpawned = true;
 		}
 		if (mob instanceof Spider spider) {
 			if (reason == EntitySpawnReason.SPAWN_ITEM_USE || reason == EntitySpawnReason.COMMAND) {

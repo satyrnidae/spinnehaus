@@ -46,8 +46,8 @@ public final class HouseTrap {
 		Set<List<BlockPos>> done = new HashSet<>();
 		Map<UUID, Held> previous = TRAPPED.getOrDefault(level, Map.of());
 		Map<UUID, Held> current = new HashMap<>();
-		for (HouseRegistry.Entry entry : registry.entries()) {
-			if (entry.abandonedAt() >= 0 || entry.cells().isEmpty() || !done.add(entry.cells())) {
+		for (HouseRegistry.Entry entry : registry.activeHouses(level::hasChunkAt)) {
+			if (!done.add(entry.cells())) {
 				continue;
 			}
 			tickHouse(level, registry, entry.owner(), entry.cells(), previous, current);
@@ -83,10 +83,6 @@ public final class HouseTrap {
 	/** Applies the trap to the mobs in the webs of one house. The owner gets the kills. */
 	private static void tickHouse(ServerLevel level, HouseRegistry registry, UUID owner, List<BlockPos> cells,
 		Map<UUID, Held> previous, Map<UUID, Held> current) {
-		BlockPos first = cells.get(0);
-		if (!level.hasChunkAt(first)) {
-			return;
-		}
 		Set<BlockPos> set = new HashSet<>(cells);
 		AABB area = null;
 		for (BlockPos cell : cells) {

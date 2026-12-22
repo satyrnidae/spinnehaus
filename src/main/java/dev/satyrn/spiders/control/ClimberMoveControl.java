@@ -5,6 +5,7 @@ package dev.satyrn.spiders.control;
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.climb.ClimbState;
 import dev.satyrn.spiders.climb.Orientation;
+import dev.satyrn.spiders.path.SurfaceSteering;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -16,7 +17,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
-public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> {
+public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> implements SurfaceSteering {
 	/** The distance to the target in blocks below which the mob does not turn. */
 	private static final double TURN_DEAD_ZONE = 0.1D;
 
@@ -32,7 +33,7 @@ public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> 
 		this.setWantedPosition(x, y, z, null, null, speedModifier);
 	}
 
-	/** Sets the target and the block side that the path uses. */
+	@Override
 	public void setWantedPosition(double x, double y, double z, @Nullable BlockPos block, @Nullable Direction side,
 		double speedModifier) {
 		super.setWantedPosition(x, y, z, speedModifier);
@@ -40,7 +41,7 @@ public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> 
 		this.side = side;
 	}
 
-	/** Stops the move input. The mob keeps its motion, for example in the air during a jump. */
+	@Override
 	public void hold() {
 		this.operation = Operation.WAIT;
 		this.mob.setZza(0);
@@ -114,7 +115,8 @@ public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> 
 
 	/** Returns the way from the mob to the wanted position, with the offset toward the path side. */
 	private Vec3 targetOffset() {
-		Vec3 offset = new Vec3(this.wantedX - this.mob.getX(), this.wantedY - this.mob.getY(), this.wantedZ - this.mob.getZ());
+		Vec3 offset = new Vec3(this.wantedX - this.mob.getX(), this.wantedY - this.mob.getY(),
+			this.wantedZ - this.mob.getZ());
 		return this.side != null && this.block != null ? offset.add(this.sideOffset()) : offset;
 	}
 
@@ -185,87 +187,30 @@ public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> 
 	private Vec3 sideOffset() {
 		VoxelShape shape = this.mob.level().getBlockState(this.block).getCollisionShape(this.mob.level(), this.block);
 		AABB aabb = this.mob.getBoundingBox();
-		double ox = 0;
-		double oy = 0;
-		double oz = 0;
-		BlockPos b = this.block;
+		Direction.Axis axis = this.side.getAxis();
+		int sign = this.side.getAxisDirection().getStep();
 
-		switch (this.side) {
-			case DOWN -> {
-				if (aabb.minY >= b.getY() + shape.max(Direction.Axis.Y) - 0.01D) {
-					oy -= 0.1D;
-				}
-			}
-			case UP -> {
-				if (aabb.maxY <= b.getY() + shape.min(Direction.Axis.Y) + 0.01D) {
-					oy += 0.1D;
-				}
-			}
-			case WEST -> {
-				if (aabb.minX >= b.getX() + shape.max(Direction.Axis.X) - 0.01D) {
-					ox -= 0.1D;
-				}
-			}
-			case EAST -> {
-				if (aabb.maxX <= b.getX() + shape.min(Direction.Axis.X) + 0.01D) {
-					ox += 0.1D;
-				}
-			}
-			case NORTH -> {
-				if (aabb.minZ >= b.getZ() + shape.max(Direction.Axis.Z) - 0.01D) {
-					oz -= 0.1D;
-				}
-			}
-			case SOUTH -> {
-				if (aabb.maxZ <= b.getZ() + shape.min(Direction.Axis.Z) + 0.01D) {
-					oz += 0.1D;
-				}
+		if (!clearsFace(shape, aabb, 0.0)) {
+			return Vec3.ZERO;
+		}
+		// If the mob is on the path side block, apply the offset only above that side of the shape
+		if (aabb.intersects(new AABB(this.block.relative(this.side.getOpposite())))) {
+			double allowed = shape.collide(axis, aabb.move(-this.block.getX(), -this.block.getY(), -this.block.getZ()),
+				sign * 0.5f);
+			if (!clearsFace(shape, aabb, allowed)) {
+				return Vec3.ZERO;
 			}
 		}
+		return new Vec3(this.side.getStepX() * 0.1D, this.side.getStepY() * 0.1D, this.side.getStepZ() * 0.1D);
+	}
 
-		AABB blockAabb = new AABB(b.relative(this.side.getOpposite()));
-		// If the mob is on the path side block, apply the offsets only above that side of the shape
-		if (aabb.intersects(blockAabb)) {
-			Direction.Axis axis = this.side.getAxis();
-			double offset = switch (axis) {
-				case X -> this.side.getStepX() * 0.5f;
-				case Y -> this.side.getStepY() * 0.5f;
-				case Z -> this.side.getStepZ() * 0.5f;
-			};
-			double allowed = shape.collide(axis, aabb.move(-b.getX(), -b.getY(), -b.getZ()), offset);
-			switch (this.side) {
-				case DOWN -> {
-					if (aabb.minY + allowed < b.getY() + shape.max(Direction.Axis.Y) - 0.01D) {
-						oy = 0;
-					}
-				}
-				case UP -> {
-					if (aabb.maxY + allowed > b.getY() + shape.min(Direction.Axis.Y) + 0.01D) {
-						oy = 0;
-					}
-				}
-				case WEST -> {
-					if (aabb.minX + allowed < b.getX() + shape.max(Direction.Axis.X) - 0.01D) {
-						ox = 0;
-					}
-				}
-				case EAST -> {
-					if (aabb.maxX + allowed > b.getX() + shape.min(Direction.Axis.X) + 0.01D) {
-						ox = 0;
-					}
-				}
-				case NORTH -> {
-					if (aabb.minZ + allowed < b.getZ() + shape.max(Direction.Axis.Z) - 0.01D) {
-						oz = 0;
-					}
-				}
-				case SOUTH -> {
-					if (aabb.maxZ + allowed > b.getZ() + shape.min(Direction.Axis.Z) + 0.01D) {
-						oz = 0;
-					}
-				}
-			}
+	/** True if the box, moved along the path side axis, is still in front of the face that the path side points at. */
+	private boolean clearsFace(VoxelShape shape, AABB aabb, double move) {
+		Direction.Axis axis = this.side.getAxis();
+		double origin = this.block.get(axis);
+		if (this.side.getAxisDirection() == Direction.AxisDirection.NEGATIVE) {
+			return aabb.min(axis) + move >= origin + shape.max(axis) - 0.01D;
 		}
-		return new Vec3(ox, oy, oz);
+		return aabb.max(axis) + move <= origin + shape.min(axis) + 0.01D;
 	}
 }

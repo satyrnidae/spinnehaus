@@ -27,7 +27,7 @@ public final class JumpModel {
 
 	private static final int[] MAX_GAP = { 2, 3, 3, 3 };
 
-	/** The largest gap to a wall face. The leap aims at the face, so the reach for a wall is the reach of one drop less. */
+	/** The largest gap to a wall face. The leap aims at the face, so its reach is longer than the reach to a floor. */
 	private static final int[] MAX_FACE_GAP = { 2, 3, 4, 4 };
 
 	private JumpModel() {

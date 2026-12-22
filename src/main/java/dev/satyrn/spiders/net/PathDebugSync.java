@@ -20,6 +20,8 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 public final class PathDebugSync {
+	/** Ticks between two full updates. A full update covers a player that starts to track a spider. */
+	private static final int REFRESH_TICKS = 20;
 	private static final Set<UUID> SUBSCRIBERS = ConcurrentHashMap.newKeySet();
 	private static final Map<Mob, Signature> SENT = new WeakHashMap<>();
 	private static final Map<Mob, List<BlockPos>> SENT_HOUSES = new WeakHashMap<>();
@@ -52,7 +54,7 @@ public final class PathDebugSync {
 			return;
 		}
 		Signature signature = new Signature(path, path != null ? path.getNextNodeIndex() : 0, target);
-		if (signature.equals(SENT.get(mob))) {
+		if (!due(!signature.equals(SENT.get(mob)), mob.tickCount)) {
 			return;
 		}
 		SENT.put(mob, signature);
@@ -66,7 +68,12 @@ public final class PathDebugSync {
 
 	/** Sends the cells of the house of the spider if they changed. An empty list means that the spider has no house. */
 	public static void updateHouse(Mob mob, List<BlockPos> cells) {
-		if (SUBSCRIBERS.isEmpty() || cells.equals(SENT_HOUSES.getOrDefault(mob, List.of()))) {
+		if (SUBSCRIBERS.isEmpty()) {
+			return;
+		}
+		boolean changed = !cells.equals(SENT_HOUSES.getOrDefault(mob, List.of()));
+		// An unchanged house goes out again for a new tracker. An empty house does not.
+		if (!changed && cells.isEmpty()) {
 			return;
 		}
 		SENT_HOUSES.put(mob, List.copyOf(cells));
@@ -76,6 +83,10 @@ public final class PathDebugSync {
 				ServerPlayNetworking.send(player, payload);
 			}
 		}
+	}
+
+	static boolean due(boolean changed, int tickCount) {
+		return changed || tickCount % REFRESH_TICKS == 0;
 	}
 
 	static PathDebugPayload payload(Mob mob, @Nullable Path path, @Nullable Vec3 target) {

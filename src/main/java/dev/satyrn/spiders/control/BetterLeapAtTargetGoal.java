@@ -25,7 +25,7 @@ public class BetterLeapAtTargetGoal<T extends Mob & Climber> extends Goal {
 	private LivingEntity target;
 	private Vec3 forward = Vec3.ZERO;
 	private Vec3 upward = Vec3.ZERO;
-	/** The launch velocity of a pounce from a wall or a ceiling, or null if the next leap is a surface leap. */
+	/** The launch velocity of a pounce, or null if the next leap is a surface leap. */
 	private Vec3 pounce;
 	/** True after the spider hit the target in the current leap. */
 	private boolean struck;
@@ -48,7 +48,7 @@ public class BetterLeapAtTargetGoal<T extends Mob & Climber> extends Goal {
 		if (this.target == null || !this.leaper.onGround()) {
 			return false;
 		}
-		if (this.canPounce()) {
+		if (this.preparePounce()) {
 			return true;
 		}
 		if (this.leaper.tickCount < this.holdUntil) {
@@ -69,10 +69,10 @@ public class BetterLeapAtTargetGoal<T extends Mob & Climber> extends Goal {
 	}
 
 	/**
-	 * Returns true if the spider may pounce on the target from any surface. A spider first throws a web at
-	 * a target that is not webbed, and waits for the web to land. A spider that cannot throw leaps at once.
+	 * Gets a pounce ready. Returns true if the spider may pounce now. This has side effects: a spider first throws a web
+	 * at a target that is not webbed, then waits for it to land. The throw stays here, so the goal takes no flags for it.
 	 */
-	private boolean canPounce() {
+	private boolean preparePounce() {
 		SpidersConfig.Pounce options = SpidersConfig.pounce;
 		if (!options.enabled || !this.target.isAlive() || this.leaper.distanceToSqr(this.target) > options.range * options.range
 			|| this.leaper.distanceToSqr(this.target) < MIN_POUNCE_DIST_SQ

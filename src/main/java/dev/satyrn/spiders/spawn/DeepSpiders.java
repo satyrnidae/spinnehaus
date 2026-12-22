@@ -16,7 +16,10 @@ public final class DeepSpiders {
 
 	/** Returns the chance that a spider spawn at a height in a level becomes a cave spider. */
 	public static double chance(ServerLevel level, double y, String biome) {
-		SpidersConfig.DeepCaveSpiders options = SpidersConfig.deepCaveSpiders;
+		return chance(SpidersConfig.deepCaveSpiders, level, y, biome);
+	}
+
+	private static double chance(SpidersConfig.DeepCaveSpiders options, ServerLevel level, double y, String biome) {
 		if (!options.enabled || !options.dimensions.contains(level.dimension().identifier().toString())
 			|| !options.biomes.isEmpty() && !options.biomes.contains(biome)) {
 			return 0.0;
@@ -37,11 +40,16 @@ public final class DeepSpiders {
 	 * at the same place with the same rotation. Otherwise the result is the mob.
 	 */
 	public static Mob maybeReplace(ServerLevel level, Mob mob, RandomSource random) {
+		return maybeReplace(SpidersConfig.deepCaveSpiders, level, mob, random);
+	}
+
+	/** Same, with a given rule. */
+	public static Mob maybeReplace(SpidersConfig.DeepCaveSpiders rule, ServerLevel level, Mob mob, RandomSource random) {
 		if (mob.getType() != EntityTypes.SPIDER) {
 			return mob;
 		}
 		String biome = level.getBiome(mob.blockPosition()).unwrapKey().map(key -> key.identifier().toString()).orElse("");
-		double chance = chance(level, mob.getY(), biome);
+		double chance = chance(rule, level, mob.getY(), biome);
 		if (chance <= 0.0 || random.nextDouble() >= chance) {
 			return mob;
 		}

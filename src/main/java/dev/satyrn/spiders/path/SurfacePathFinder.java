@@ -21,7 +21,6 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.level.PathNavigationRegion;
 import org.jspecify.annotations.Nullable;
-import dev.satyrn.spiders.SpidersConfig;
 import dev.satyrn.spiders.climb.ClimbRules;
 import net.minecraft.world.level.Level;
 
@@ -43,6 +42,8 @@ public class SurfacePathFinder extends PathFinder {
 	/** False while the mob waits after a missed jump. */
 	private boolean allowJumps = true;
 	private Level level;
+	/** The climb rules of the mob that the path is for. */
+	private ClimbRules rules = ClimbRules.SPIDER;
 	/** The space that the mob needs. A cell that is too small is not a node. */
 	private Clearance clearance = Clearance.DEFAULT;
 
@@ -74,72 +75,88 @@ public class SurfacePathFinder extends PathFinder {
 		this.level = mob.level();
 		this.chasing = mob.getTarget() != null;
 		this.clearance = Clearance.of(mob);
-		Direction startSide = mob instanceof Climber climber ? climber.spiders$state().groundSide : Direction.DOWN;
+		this.rules = mob instanceof Climber climber ? climber.spiders$rules() : ClimbRules.SPIDER;
+		Direction startSide = mob instanceof Climber walker ? walker.spiders$state().groundSide : Direction.DOWN;
 		BlockPos startPos = mob.blockPosition();
 		startSide = this.findStartSide(level, startPos, startSide);
 
 		Map<Key, SurfaceNode> nodes = new HashMap<>();
-		BinaryHeap open = new BinaryHeap();
 		SurfaceNode.Kind startKind = isWater(level, startPos) ? SurfaceNode.Kind.SWIM : SurfaceNode.Kind.WALK;
 		SurfaceNode start = this.node(nodes, startPos.getX(), startPos.getY(), startPos.getZ(), startSide, startKind);
+		int limit = (int) (this.maxVisitedNodes * maxVisitedNodesMultiplier * STATE_FACTOR);
+		return this.search(level, nodes, start, targets, new Limits(maxPathLength, reachRange, limit));
+	}
+
+	private record Limits(float pathLength, int reachRange, int visited) {
+	}
+
+	/** Runs the A* search. Without a way to a target, the path ends at the node nearest to one. */
+	private Path search(BlockGetter level, Map<Key, SurfaceNode> nodes, SurfaceNode start, Set<BlockPos> targets,
+		Limits limits) {
+		BinaryHeap open = new BinaryHeap();
 		start.g = 0.0F;
 		start.h = this.bestH(start, targets);
 		start.f = start.h;
 		open.insert(start);
 
 		SurfaceNode best = start;
-		float bestH = start.h;
-		SurfaceNode reached = null;
-		BlockPos reachedTarget = null;
-		int limit = (int) (this.maxVisitedNodes * maxVisitedNodesMultiplier * STATE_FACTOR);
 		int count = 0;
-		while (!open.isEmpty() && ++count < limit) {
+		while (!open.isEmpty() && ++count < limits.visited()) {
 			SurfaceNode current = (SurfaceNode) open.pop();
 			current.closed = true;
-			for (BlockPos target : targets) {
-				if (current.distanceManhattan(target) <= reachRange) {
-					reached = current;
-					reachedTarget = target;
-					break;
-				}
+			BlockPos hit = reachedTarget(current, targets, limits.reachRange());
+			if (hit != null) {
+				return path(current, hit, true);
 			}
-			if (reached != null) {
-				break;
-			}
-			if (current.distanceTo(start) >= maxPathLength) {
+			if (current.distanceTo(start) >= limits.pathLength()) {
 				continue;
 			}
 			for (SurfaceNode next : this.neighbors(level, nodes, current)) {
-				boolean turn = next.side != current.side && next.kind == SurfaceNode.Kind.WALK
-					&& current.kind == SurfaceNode.Kind.WALK;
-				float distance = current.distanceTo(next) + (turn ? 0.2F : 0.0F);
-				float score = current.g + distance + next.costMalus;
-				if (next.closed || next.inOpenSet() && score >= next.g) {
-					continue;
-				}
-				next.cameFrom = current;
-				next.g = score;
-				next.h = this.bestH(next, targets);
-				if (next.h < bestH) {
-					bestH = next.h;
+				if (this.relax(open, current, next, targets) && next.h < best.h) {
 					best = next;
-				}
-				if (next.inOpenSet()) {
-					open.changeCost(next, next.g + next.h);
-				} else {
-					next.f = next.g + next.h;
-					open.insert(next);
 				}
 			}
 		}
-		SurfaceNode end = reached != null ? reached : best;
-		BlockPos target = reachedTarget != null ? reachedTarget : this.closest(targets, end);
+		return path(best, this.closest(targets, best), false);
+	}
+
+	private static @Nullable BlockPos reachedTarget(SurfaceNode node, Set<BlockPos> targets, int reachRange) {
+		for (BlockPos target : targets) {
+			if (node.distanceManhattan(target) <= reachRange) {
+				return target;
+			}
+		}
+		return null;
+	}
+
+	/** Takes the way through the current node if it is better. Returns true if it did. */
+	private boolean relax(BinaryHeap open, SurfaceNode current, SurfaceNode next, Set<BlockPos> targets) {
+		boolean turn = next.side != current.side && next.kind == SurfaceNode.Kind.WALK
+			&& current.kind == SurfaceNode.Kind.WALK;
+		float distance = current.distanceTo(next) + (turn ? 0.2F : 0.0F);
+		float score = current.g + distance + next.costMalus;
+		if (next.closed || next.inOpenSet() && score >= next.g) {
+			return false;
+		}
+		next.cameFrom = current;
+		next.g = score;
+		next.h = this.bestH(next, targets);
+		if (next.inOpenSet()) {
+			open.changeCost(next, next.g + next.h);
+		} else {
+			next.f = next.g + next.h;
+			open.insert(next);
+		}
+		return true;
+	}
+
+	private static Path path(SurfaceNode end, BlockPos target, boolean reached) {
 		List<Node> list = new ArrayList<>();
 		for (Node node = end; node != null; node = node.cameFrom) {
 			list.add(node);
 		}
 		Collections.reverse(list);
-		return new Path(list, target, reached != null);
+		return new Path(list, target, reached);
 	}
 
 	private Direction findStartSide(BlockGetter level, BlockPos pos, Direction preferred) {
@@ -180,21 +197,7 @@ public class SurfacePathFinder extends PathFinder {
 			}
 			BlockPos c = pos.relative(d);
 			if (isFree(level, c)) {
-				if (isSupported(level, c, side)) {
-					result.add(this.node(nodes, c.getX(), c.getY(), c.getZ(), side));
-				} else {
-					// Convex edge: turn around the block that the climber clings to.
-					BlockPos wrapped = c.relative(side);
-					if (isFree(level, wrapped) && isSupported(level, wrapped, d.getOpposite())) {
-						result.add(this.node(nodes, wrapped.getX(), wrapped.getY(), wrapped.getZ(), d.getOpposite()));
-					}
-					if (side == Direction.DOWN) {
-						this.addDrop(level, nodes, c, result);
-						if (this.chasing && this.allowJumps && current.kind == SurfaceNode.Kind.WALK) {
-							this.addJumps(level, nodes, pos, d, result);
-						}
-					}
-				}
+				this.addOpenMoves(level, nodes, current, d, result);
 			} else if (isWater(level, c)) {
 				result.add(this.node(nodes, c.getX(), c.getY(), c.getZ(), Direction.DOWN, SurfaceNode.Kind.SWIM));
 			} else if (isSupported(level, pos, d)) {
@@ -203,13 +206,38 @@ public class SurfacePathFinder extends PathFinder {
 			}
 		}
 		this.addDiagonals(level, nodes, pos, side, result);
+		this.removeUnusable(level, result);
+		return result;
+	}
+
+	/** Adds the moves toward a free cell: a step, or a turn, drop or jump at a convex edge. */
+	private void addOpenMoves(BlockGetter level, Map<Key, SurfaceNode> nodes, SurfaceNode current, Direction d,
+		List<SurfaceNode> result) {
+		BlockPos pos = new BlockPos(current.x, current.y, current.z);
+		BlockPos c = pos.relative(d);
+		Direction side = current.side;
+		if (isSupported(level, c, side)) {
+			result.add(this.node(nodes, c.getX(), c.getY(), c.getZ(), side));
+			return;
+		}
+		// Convex edge: turn around the block that the climber clings to.
+		BlockPos wrapped = c.relative(side);
+		if (isFree(level, wrapped) && isSupported(level, wrapped, d.getOpposite())) {
+			result.add(this.node(nodes, wrapped.getX(), wrapped.getY(), wrapped.getZ(), d.getOpposite()));
+		}
+		if (side == Direction.DOWN) {
+			this.addDrop(level, nodes, c, result);
+			if (this.chasing && this.allowJumps && current.kind == SurfaceNode.Kind.WALK) {
+				this.addJumps(level, nodes, pos, d, result);
+			}
+		}
+	}
+
+	/** Removes the nodes that are too small, dangerous or wet. */
+	private void removeUnusable(BlockGetter level, List<SurfaceNode> result) {
 		result.removeIf(n -> n.kind != SurfaceNode.Kind.SWIM && !this.clearance.fits(level, n.asBlockPos(), n.side));
 		result.removeIf(n -> n.kind != SurfaceNode.Kind.SWIM && HazardCheck.isHazard(level, n.asBlockPos()));
-		if (SpidersConfig.preventClimbingInRain) {
-			result.removeIf(n -> n.kind == SurfaceNode.Kind.WALK && n.side.getAxis() != Direction.Axis.Y
-				&& this.level.isRainingAt(n.asBlockPos()));
-		}
-		return result;
+		result.removeIf(n -> n.kind == SurfaceNode.Kind.WALK && ClimbRules.rainStops(this.level, n.side, n.asBlockPos()));
 	}
 
 	/** Adds the moves across the diagonal of the plane of the side. A move must not cut a corner. */
@@ -309,11 +337,11 @@ public class SurfacePathFinder extends PathFinder {
 	}
 
 	/** Returns true if the cell has a block that the climber can cling to on the given side. */
-	static boolean isSupported(BlockGetter level, BlockPos pos, Direction side) {
+	private boolean isSupported(BlockGetter level, BlockPos pos, Direction side) {
 		BlockPos block = pos.relative(side);
 		BlockState state = level.getBlockState(block);
 		return state.isFaceSturdy(level, block, side.getOpposite())
-			&& ClimbRules.SPIDER.canClimbOnBlock(state);
+			&& this.rules.canClimbOnBlock(state);
 	}
 
 	private float bestH(Node node, Set<BlockPos> targets) {

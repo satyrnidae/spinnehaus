@@ -28,6 +28,7 @@ public final class TargetClientTest implements FabricClientGameTest {
 			world.getServer().runOnServer(server -> {
 				for (Spider spider : server.overworld().getEntitiesOfClass(Spider.class, ARENA)) {
 					spider.ejectPassengers();
+					TestSpiders.resetScale(spider);
 				}
 				Bee bee = EntityTypes.BEE.create(server.overworld(), EntitySpawnReason.COMMAND);
 				bee.setPos(8.5, 100.0, 1.5);

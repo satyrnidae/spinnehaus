@@ -31,23 +31,17 @@ public class SpawnGameTests {
 	/** Runs a deep cave spider check with a rule that spans the test height and always passes the roll. */
 	private static Mob deepRule(GameTestHelper helper, Mob mob,
 		boolean enabled, int maxYOffset) {
-		SpidersConfig.DeepCaveSpiders saved = SpidersConfig.deepCaveSpiders;
-		try {
-			SpidersConfig.DeepCaveSpiders rule = new SpidersConfig.DeepCaveSpiders();
-			int y = helper.absolutePos(BlockPos.ZERO).getY();
-			rule.enabled = enabled;
-			rule.curve = "CONSTANT";
-			rule.minY = y - 100;
-			rule.maxY = y + maxYOffset;
-			rule.easyChance = 1.0;
-			rule.normalChance = 1.0;
-			rule.hardChance = 1.0;
-			rule.dimensions = List.of("minecraft:overworld");
-			SpidersConfig.deepCaveSpiders = rule;
-			return DeepSpiders.maybeReplace(helper.getLevel(), mob, RandomSource.create(1L));
-		} finally {
-			SpidersConfig.deepCaveSpiders = saved;
-		}
+		SpidersConfig.DeepCaveSpiders rule = new SpidersConfig.DeepCaveSpiders();
+		int y = helper.absolutePos(BlockPos.ZERO).getY();
+		rule.enabled = enabled;
+		rule.curve = "CONSTANT";
+		rule.minY = y - 100;
+		rule.maxY = y + maxYOffset;
+		rule.easyChance = 1.0;
+		rule.normalChance = 1.0;
+		rule.hardChance = 1.0;
+		rule.dimensions = List.of("minecraft:overworld");
+		return DeepSpiders.maybeReplace(rule, helper.getLevel(), mob, RandomSource.create(1L));
 	}
 
 	@SuppressWarnings("unused")
@@ -185,14 +179,15 @@ public class SpawnGameTests {
 	public void spawnerMarkSurvivesSaveAndLoad(GameTestHelper helper) {
 		buildHouseRoom(helper);
 		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
-		((Climber) spider).spiders$state().spawnerSpawned = true;
+		((Climber) spider).spiders$state().behavior.spawnerSpawned = true;
 		TagValueOutput out = TagValueOutput
 			.createWithContext(ProblemReporter.DISCARDING, helper.getLevel().registryAccess());
 		SpiderHouse.save(spider, out);
 		Spider other = idleSpider(helper, 6.5, 0, 2.5);
 		SpiderHouse.load(other, TagValueInput.create(ProblemReporter.DISCARDING,
 			helper.getLevel().registryAccess(), out.buildResult()));
-		helper.assertTrue(((Climber) other).spiders$state().spawnerSpawned, Component.literal("The spawner mark was lost"));
+		helper.assertTrue(((Climber) other).spiders$state().behavior.spawnerSpawned,
+			Component.literal("The spawner mark was lost"));
 		helper.succeed();
 	}
 }

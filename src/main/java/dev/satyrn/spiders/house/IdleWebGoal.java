@@ -38,63 +38,67 @@ public class IdleWebGoal extends Goal {
 	/** Returns true if the spider may build: it has no target and no rider. */
 	static boolean mayBuild(Mob mob) {
 		return SpidersConfig.house.enabled && mob.getTarget() == null && !mob.isVehicle() && mob.isAlive()
-			&& !((Climber) mob).spiders$state().spawnerSpawned;
+			&& !((Climber) mob).spiders$state().behavior.spawnerSpawned;
 	}
 
 	@Override
 	public boolean canUse() {
-		if (!(this.spider.level() instanceof ServerLevel level) || !mayBuild(this.spider)
-			|| this.spider.getRandom().nextDouble() >= this.chance.getAsDouble()
-			|| !level.getGameRules().get(GameRules.MOB_GRIEFING)) {
-			return false;
-		}
-		BlockPos here = this.spider.blockPosition();
-		if (SpiderHouse.inMineshaft(level, here)) {
-			return false;
+		return this.spider.level() instanceof ServerLevel level && mayBuild(this.spider)
+			&& this.spider.getRandom().nextDouble() < this.chance.getAsDouble()
+			&& level.getGameRules().get(GameRules.MOB_GRIEFING)
+			&& !SpiderHouse.inMineshaft(level, this.spider.blockPosition());
+	}
+
+	@Override
+	public void start() {
+		if (!(this.spider.level() instanceof ServerLevel level)) {
+			return;
 		}
 		// One prune for the check frees the claims of houses that lost each web. crowded() does not prune.
 		HouseRegistry.get(level).prune(level);
 		SpiderHouse.prune(level, this.spider);
 		List<BlockPos> house = SpiderHouse.cells(this.spider);
 		if (house.size() >= SpidersConfig.house.maxCells) {
-			return false;
+			return;
 		}
 		if (house.isEmpty() && SpiderHouse.joinOrClaim(level, this.spider)) {
 			// A shared or abandoned house in range takes the place of a new house.
-			return true;
+			return;
 		}
-		BlockPos near = SpiderHouse.nearest(this.spider);
-		List<BlockPos> candidates = new ArrayList<>();
-		if (house.isEmpty()) {
-			// The first web goes in the upper corner where the spider rests. A corner on the ground does not count.
-			BlockPos corner = this.cornerCell(level);
-			if (corner != null && !SpiderHouse.crowded(level, this.spider, corner)) {
-				candidates.add(corner);
-			}
-		} else if (near != null && near.distToCenterSqr(this.spider.position()) <= this.reach() * this.reach()) {
-			// The house grows from the corner outward, in the shape of an ovoid. Each web touches a wall or another web.
-			BlockPos corner = SpiderHouse.corner(level, house);
-			if (corner != null) {
-				for (BlockPos pos : SpiderHouse.ovoid(level, corner)) {
-					if (this.free(level, pos) && this.anchored(level, pos, house)
-					&& !SpiderHouse.crowded(level, this.spider, pos)) {
-						candidates.add(pos);
-						if (candidates.size() >= NEXT_CHOICES) {
-							break;
-						}
-					}
-				}
-			}
-		}
+		List<BlockPos> candidates = house.isEmpty() ? this.firstCells(level) : this.nextCells(level, house);
 		if (candidates.isEmpty()) {
-			return false;
+			return;
 		}
 		BlockPos pos = candidates.get(this.spider.getRandom().nextInt(candidates.size()));
 		if (SpiderWebs.placePermanent(level, pos)) {
 			SpiderHouse.add(this.spider, pos);
-			return true;
 		}
-		return false;
+	}
+
+	/** The first web goes in the upper corner where the spider rests. A corner on the ground does not count. */
+	private List<BlockPos> firstCells(ServerLevel level) {
+		BlockPos corner = this.cornerCell(level);
+		return corner == null || SpiderHouse.crowded(level, this.spider, corner) ? List.of() : List.of(corner);
+	}
+
+	/** The house grows from the corner outward, as an ovoid. Each web touches a wall or another web. */
+	private List<BlockPos> nextCells(ServerLevel level, List<BlockPos> house) {
+		BlockPos near = SpiderHouse.nearest(this.spider);
+		BlockPos corner = near == null || near.distToCenterSqr(this.spider.position()) > this.reach() * this.reach()
+			? null : SpiderHouse.corner(level, house);
+		List<BlockPos> candidates = new ArrayList<>();
+		if (corner == null) {
+			return candidates;
+		}
+		for (BlockPos pos : SpiderHouse.ovoid(level, corner)) {
+			if (this.free(level, pos) && this.anchored(level, pos, house) && !SpiderHouse.crowded(level, this.spider, pos)) {
+				candidates.add(pos);
+				if (candidates.size() >= NEXT_CHOICES) {
+					break;
+				}
+			}
+		}
+		return candidates;
 	}
 
 	/**

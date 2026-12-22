@@ -273,10 +273,12 @@ public class WebThrowGameTests {
 		pig.setNoAi(true);
 		spider.setTarget(pig);
 		spider.tickCount = 1000;
-		((Climber) spider).spiders$state().retreat = true;
+		((Climber) spider).spiders$state().behavior.retreat = true;
 		new RetreatGoal(spider).tick();
-		helper.assertTrue(((Climber) spider).spiders$state().nextWebTick > 1000, Component.literal("The spider threw no web"));
-		helper.assertTrue(((Climber) spider).spiders$state().retreat, Component.literal("The spider stopped the retreat"));
+		helper.assertTrue(((Climber) spider).spiders$state().behavior.nextWebTick > 1000,
+			Component.literal("The spider threw no web"));
+		helper.assertTrue(((Climber) spider).spiders$state().behavior.retreat,
+			Component.literal("The spider stopped the retreat"));
 		helper.succeed();
 	}
 

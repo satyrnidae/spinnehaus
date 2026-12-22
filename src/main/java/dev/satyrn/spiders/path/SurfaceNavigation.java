@@ -3,8 +3,6 @@ package dev.satyrn.spiders.path;
 
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.climb.ClimbState;
-import dev.satyrn.spiders.control.ClimberMoveControl;
-import dev.satyrn.spiders.net.PathDebugSync;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
@@ -17,7 +15,6 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
-import dev.satyrn.spiders.web.SpiderWebs;
 import net.minecraft.world.entity.LivingEntity;
 
 public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
@@ -134,11 +131,7 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 		if (newPath != null && !newPath.canReach() && newPath.getNodeCount() <= 1 && this.jumpNode == null
 			&& this.mob.getTarget() == target) {
 			// The mob is already at the closest node to the target. It cannot get closer, so it gives up the target.
-			// A spider throws a web at the target first.
-			if (target instanceof LivingEntity living) {
-				SpiderWebs.tryThrow(this.mob, living);
-			}
-			this.mob.setTarget(null);
+			this.climber.spiders$giveUp(this.mob, target);
 			this.fallbackTarget = null;
 			this.stop();
 			return false;
@@ -169,7 +162,6 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 		}
 		if (this.isDone()) {
 			this.progressEnd = null;
-			PathDebugSync.update(this.mob, null, null);
 			this.tickFallback();
 			return;
 		}
@@ -186,7 +178,16 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 				this.steerToNode(next);
 			}
 		}
-		PathDebugSync.update(this.mob, this.path, this.isDone() ? null : this.nodeOrigin(this.path.getNextNode()));
+	}
+
+	/** True while the mob is in the air of a path jump. */
+	public boolean isJumping() {
+		return this.jumpNode != null;
+	}
+
+	/** Returns the point of the next node, or null if there is no path to follow. */
+	public @Nullable Vec3 steeringTarget() {
+		return this.isDone() ? null : this.nodeOrigin(this.path.getNextNode());
 	}
 
 	@Override
@@ -236,7 +237,7 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 		Vec3 heading = new Vec3(Integer.signum(landing.x - launch.x), 0, Integer.signum(landing.z - launch.z));
 		Vec3 center = new Vec3(launch.x + 0.5, launch.y, launch.z + 0.5);
 		Vec3 edge = center.add(heading.scale(0.4));
-		if (this.mob.getMoveControl() instanceof ClimberMoveControl<?> control) {
+		if (this.mob.getMoveControl() instanceof SurfaceSteering control) {
 			control.setWantedPosition(edge.x, launch.y, edge.z, launch.asBlockPos().below(), Direction.DOWN, this.speedModifier);
 		}
 		if (this.mob.onGround() && this.mob.position().subtract(center).dot(heading) >= LAUNCH_AHEAD) {
@@ -259,7 +260,7 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 		this.jumpIndex = this.path.getNextNodeIndex();
 		this.jumpTicks = 0;
 		this.jumpsStarted++;
-		if (this.mob.getMoveControl() instanceof ClimberMoveControl<?> control) {
+		if (this.mob.getMoveControl() instanceof SurfaceSteering control) {
 			control.hold();
 		}
 	}
@@ -267,7 +268,7 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 	/** Runs while the mob is in the air. At the landing the path goes on, or the mob finds a new path. */
 	private void tickJump() {
 		this.jumpTicks++;
-		if (this.mob.getMoveControl() instanceof ClimberMoveControl<?> control) {
+		if (this.mob.getMoveControl() instanceof SurfaceSteering control) {
 			control.hold();
 		}
 		SurfaceNode landing = this.jumpNode;
@@ -370,7 +371,7 @@ public class SurfaceNavigation<T extends Mob & Climber> extends PathNavigation {
 
 	private void steerToNode(Node node) {
 		Vec3 target = this.nodeOrigin(node);
-		if (this.mob.getMoveControl() instanceof ClimberMoveControl<?> control && node instanceof SurfaceNode surface) {
+		if (this.mob.getMoveControl() instanceof SurfaceSteering control && node instanceof SurfaceNode surface) {
 			control.setWantedPosition(target.x, target.y, target.z, node.asBlockPos().relative(surface.side),
 				surface.side, this.speedModifier);
 		} else {

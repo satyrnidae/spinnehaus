@@ -17,7 +17,8 @@ A client without the mod must still see a valid game.
 ## Decisions made
 
 - Thrown webs decay on a timer, like Grasp of Uthiir.
-- House webs do not decay. A player must break them.
+- House webs do not decay. A player can break them. The mod removes the webs of an abandoned house when nobody claims
+  it in time.
 - Cave spiders never use the web throw.
 - A spider with a rider never uses the web throw and never builds a house.
 - Spawner-spawned spiders are never replaced by the depth rule.
@@ -88,9 +89,8 @@ Reference: Grasp of Uthiir in `foxcraft-dungeon-loot-2` (`item/rare/grasp_of_uth
 Design:
 - The projectile is a vanilla `Snowball` with the cobweb as its item. A client without the mod
   draws a normal snowball.
-- On hit: if the hit is an entity, web each replaceable cell of its hitbox (3x3 columns, up to 3 high).
+- On hit: if the hit is an entity, put up to two webs on the ground in the 3x3x3 cube around it.
   Otherwise web the first replaceable cell of the 7-cell cross at the landing point.
-  Same as the datapack.
 - Each web block has a decay timer. The decay value is left to the builder (start from the datapack constant).
   The timer data is saved with the chunk. It must survive a restart.
 - An entity hit gives Weaving and Slowness I. This includes a player.
@@ -124,8 +124,8 @@ Notes:
   wall rests below its own cell.
 - The house grows as an ovoid from that corner (`SpiderHouse.ovoid`): along the wall, out from the wall under the
   ceiling, and down the wall. The half sizes are `along`, `out` and `down` in the config. Each new web takes one of the
-  3 free cells nearest the center that touches a wall or a web. A spider within `restDistance` + 1 blocks of a
-  house cell may add webs. A spider farther than `restDistance` walks back to the nearest cell.
+  3 free cells nearest the center that touch at least two solid blocks or house webs. A spider within `restDistance` + 1
+  blocks of a house cell may add webs. A spider farther than `restDistance` walks back to the nearest cell.
 - A spider that a spawner or a trial spawner made never builds. `MobMixin` marks it in `finalizeSpawn`, and
   `SpiderHouse.save` keeps the mark.
 - A mineshaft spider is a spider whose cell is inside a mineshaft piece. The check is not tested, because a game test

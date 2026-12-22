@@ -28,21 +28,21 @@ public final class ClimbSync {
 
 	/** Sends the state if it changed or if a refresh is due. */
 	public static void sync(Mob mob, ClimbState s) {
-		boolean changed = s.attachmentNormal.distanceToSqr(s.sentNormal) > EPSILON
-			|| Math.abs(s.attachmentOffsetX - s.sentOffsetX) > EPSILON
-			|| Math.abs(s.attachmentOffsetY - s.sentOffsetY) > EPSILON
-			|| Math.abs(s.attachmentOffsetZ - s.sentOffsetZ) > EPSILON
-			|| Math.abs(mob.yBodyRot - s.sentBodyYaw) > 0.01F
-			|| Math.abs(s.jumpPose - s.sentJumpPose) > 0.005F;
+		boolean changed = s.attachmentNormal.distanceToSqr(s.sent.normal) > EPSILON
+			|| Math.abs(s.attachmentOffsetX - s.sent.offsetX) > EPSILON
+			|| Math.abs(s.attachmentOffsetY - s.sent.offsetY) > EPSILON
+			|| Math.abs(s.attachmentOffsetZ - s.sent.offsetZ) > EPSILON
+			|| Math.abs(mob.yBodyRot - s.sent.bodyYaw) > 0.01F
+			|| Math.abs(s.jumpPose - s.sent.jumpPose) > 0.005F;
 		if (!changed && mob.tickCount % REFRESH_TICKS != 0) {
 			return;
 		}
-		s.sentNormal = s.attachmentNormal;
-		s.sentOffsetX = s.attachmentOffsetX;
-		s.sentOffsetY = s.attachmentOffsetY;
-		s.sentOffsetZ = s.attachmentOffsetZ;
-		s.sentBodyYaw = mob.yBodyRot;
-		s.sentJumpPose = s.jumpPose;
+		s.sent.normal = s.attachmentNormal;
+		s.sent.offsetX = s.attachmentOffsetX;
+		s.sent.offsetY = s.attachmentOffsetY;
+		s.sent.offsetZ = s.attachmentOffsetZ;
+		s.sent.bodyYaw = mob.yBodyRot;
+		s.sent.jumpPose = s.jumpPose;
 		ClimbStatePayload payload = payload(mob, s);
 		for (ServerPlayer player : PlayerLookup.tracking(mob)) {
 			if (hasMod(player)) {

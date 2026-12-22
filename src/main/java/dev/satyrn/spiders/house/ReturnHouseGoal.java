@@ -54,7 +54,7 @@ public class ReturnHouseGoal extends Goal {
 	@Override
 	public boolean canUse() {
 		boolean day = this.health == Health.DAY;
-		if (!IdleWebGoal.mayBuild(this.spider) || (!day && ((Climber) this.spider).spiders$state().wandering)
+		if (!IdleWebGoal.mayBuild(this.spider) || (!day && ((Climber) this.spider).spiders$state().behavior.wandering)
 			|| !this.healthAllows() || (day && !this.exposed.getAsBoolean())) {
 			return false;
 		}
@@ -81,7 +81,7 @@ public class ReturnHouseGoal extends Goal {
 			// The spider rests at home for a random time before it wanders again.
 			SpidersConfig.House options = SpidersConfig.house;
 			int span = Math.max(0, options.restMaxTicks - options.restMinTicks);
-			((Climber) this.spider).spiders$state().homeUntil = this.spider.tickCount + options.restMinTicks
+			((Climber) this.spider).spiders$state().behavior.homeUntil = this.spider.tickCount + options.restMinTicks
 				+ this.spider.getRandom().nextInt(span + 1);
 		}
 	}

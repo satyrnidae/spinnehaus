@@ -43,38 +43,48 @@ public final class ClimbState {
 	public Vec3 preMovePosition;
 	public double preMoveY;
 
-	/** The ceiling state that the vanilla clients know. */
-	public boolean sentCeiling;
-
-	/** The state that clients with the mod know. */
-	public Vec3 sentNormal = Vec3.ZERO;
-	public double sentOffsetX;
-	public double sentOffsetY;
-	public double sentOffsetZ;
-	public float sentBodyYaw;
 	/** The jump pose, 0 to 1. At 1 the front of the mob is tilted up by the jump pitch. */
 	public float jumpPose;
-	public float sentJumpPose;
-	/** The mob tick count before which the mob throws no web. */
-	public int nextWebTick;
-	/** True if a spawner made the spider. It builds no house. */
-	public boolean spawnerSpawned;
-	/** The kills of the house that the spider holds as an infinite buff. 0 if it holds none. */
-	public int buffKills;
-	/** True if the spider left its house to fight. It flees at a lower health until it is healed at home. */
-	public boolean emboldened;
-	/** True while the flee goal runs: the spider runs to its house or waits in it. */
-	public boolean fleeing;
-	/** True if the spider lost its house while it fled. It runs from its target. */
-	public boolean retreat;
-	/** True while the spider walks away from its house on purpose. The return goal waits. */
-	public boolean wandering;
-	/** The tick count of the spider before which it does not leave its house. A return sets it. */
-	public int homeUntil;
-	/** The target of the spider in the last tick, or null. */
-	public LivingEntity lastTarget;
-	/** The number of ticks in a row that the spider has had a player as its target. */
-	public int playerTargetTicks;
+
+	public final Sent sent = new Sent();
+	public final Behavior behavior = new Behavior();
+
+	/** What the server told the clients last. */
+	public static final class Sent {
+		/** The ceiling state that the vanilla clients know. */
+		public boolean ceiling;
+		/** The state that clients with the mod know. */
+		public Vec3 normal = Vec3.ZERO;
+		public double offsetX;
+		public double offsetY;
+		public double offsetZ;
+		public float bodyYaw;
+		public float jumpPose;
+	}
+
+	/** Flags and timers of the goals. */
+	public static final class Behavior {
+		/** The mob tick count before which the mob throws no web. */
+		public int nextWebTick;
+		/** True if a spawner made the spider. It builds no house. */
+		public boolean spawnerSpawned;
+		/** The kills of the house that the spider holds as an infinite buff. 0 if it holds none. */
+		public int buffKills;
+		/** True if the spider left its house to fight. It flees at a lower health until it is healed at home. */
+		public boolean emboldened;
+		/** True while the flee goal runs: the spider runs to its house or waits in it. */
+		public boolean fleeing;
+		/** True if the spider lost its house while it fled. It runs from its target. */
+		public boolean retreat;
+		/** True while the spider walks away from its house on purpose. The return goal waits. */
+		public boolean wandering;
+		/** The tick count of the spider before which it does not leave its house. A return sets it. */
+		public int homeUntil;
+		/** The target of the spider in the last tick, or null. */
+		public LivingEntity lastTarget;
+		/** The number of ticks in a row that the spider has had a player as its target. */
+		public int playerTargetTicks;
+	}
 
 	/** True if the spider hangs on a ceiling. A vanilla client then draws it upside down. */
 	public boolean isOnCeiling() {

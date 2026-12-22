@@ -10,7 +10,6 @@ import dev.satyrn.spiders.control.ClimberMoveControl;
 import dev.satyrn.spiders.control.SurfaceStrollGoal;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import dev.satyrn.spiders.path.SurfaceNavigation;
-import dev.satyrn.spiders.SpidersConfig;
 import dev.satyrn.spiders.climb.ClimbRules;
 import dev.satyrn.spiders.control.BetterLeapAtTargetGoal;
 import dev.satyrn.spiders.house.FleeToHouseGoal;
@@ -54,12 +53,8 @@ public abstract class SpiderMixin implements Climber {
 		@Override
 		public boolean canAttachToSide(Mob mob, Direction side) {
 			// Rain makes a spider lose its grip on walls, unless it is jumping.
-			if (SpidersConfig.preventClimbingInRain && side.getAxis() != Direction.Axis.Y
-				&& !((LivingEntityInvoker) mob).spiders$jumping()
-				&& mob.level().isRainingAt(BlockPos.containing(mob.getX(), mob.getY() + mob.getBbHeight() * 0.5, mob.getZ()))) {
-				return false;
-			}
-			return true;
+			BlockPos middle = BlockPos.containing(mob.getX(), mob.getY() + mob.getBbHeight() * 0.5, mob.getZ());
+			return ((LivingEntityInvoker) mob).spiders$jumping() || !ClimbRules.rainStops(mob.level(), side, middle);
 		}
 	};
 	private final ClimbState spiders$state = new ClimbState();

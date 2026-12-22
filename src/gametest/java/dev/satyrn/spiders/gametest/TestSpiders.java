@@ -2,9 +2,12 @@
 package dev.satyrn.spiders.gametest;
 
 import dev.satyrn.spiders.mixin.MobAccessor;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.phys.AABB;
 
@@ -31,6 +34,16 @@ final class TestSpiders {
 			MobAccessor accessor = (MobAccessor) spider;
 			accessor.spiders$goalSelector().removeAllGoals(goal -> true);
 			accessor.spiders$targetSelector().removeAllGoals(goal -> true);
+			resetScale(spider);
+		}
+	}
+
+	/** Removes the random spawn scale, so that the path of the spider does not change between runs. */
+	static void resetScale(Spider spider) {
+		AttributeInstance scale = spider.getAttribute(Attributes.SCALE);
+		if (scale != null) {
+			scale.removeModifier(Identifier.fromNamespaceAndPath("spiders", "random_scale"));
+			spider.refreshDimensions();
 		}
 	}
 }

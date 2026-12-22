@@ -57,7 +57,7 @@ public abstract class LivingEntityMixin {
 		}
 	}
 
-	/** A spider that dies abandons its house. The webs stay, and the registry forgets the house. */
+	/** A spider that dies abandons its house. The registry removes the webs later if nobody claims it. */
 	@Inject(method = "die", at = @At("HEAD"))
 	private void spiders$abandonHouse(DamageSource source, CallbackInfo ci) {
 		if ((Object) this instanceof Spider spider && !spider.level().isClientSide()) {

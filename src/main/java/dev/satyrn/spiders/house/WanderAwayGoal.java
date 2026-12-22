@@ -85,7 +85,7 @@ public class WanderAwayGoal extends Goal {
 	public boolean canUse() {
 		if (!IdleWebGoal.mayBuild(this.spider) || this.exposed.getAsBoolean() || !SpiderHouse.isAtHome(this.spider)
 			|| this.spider.getHealth() < this.spider.getMaxHealth()
-			|| this.spider.tickCount < ((Climber) this.spider).spiders$state().homeUntil
+			|| this.spider.tickCount < ((Climber) this.spider).spiders$state().behavior.homeUntil
 			|| this.spider.getRandom().nextDouble() >= this.chance.getAsDouble()) {
 			return false;
 		}
@@ -162,7 +162,7 @@ public class WanderAwayGoal extends Goal {
 
 	@Override
 	public void start() {
-		((Climber) this.spider).spiders$state().wandering = true;
+		((Climber) this.spider).spiders$state().behavior.wandering = true;
 		this.linger = -1;
 		this.spikes = Math.max(1, this.spikeCount.getAsInt());
 		this.spikesStarted = 1;
@@ -217,6 +217,6 @@ public class WanderAwayGoal extends Goal {
 	@Override
 	public void stop() {
 		this.spider.getNavigation().stop();
-		((Climber) this.spider).spiders$state().wandering = false;
+		((Climber) this.spider).spiders$state().behavior.wandering = false;
 	}
 }

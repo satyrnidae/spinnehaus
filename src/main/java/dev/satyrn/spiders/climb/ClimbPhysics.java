@@ -57,55 +57,20 @@ public final class ClimbPhysics {
 		return boxes;
 	}
 
-	private static double offsetX(AABB aabb, AABB other, double offsetX) {
-		if (other.maxY > aabb.minY && other.minY < aabb.maxY && other.maxZ > aabb.minZ && other.minZ < aabb.maxZ) {
-			if (offsetX > 0.0D && other.maxX <= aabb.minX) {
-				double dx = aabb.minX - other.maxX;
-				if (dx < offsetX) {
-					offsetX = dx;
-				}
-			} else if (offsetX < 0.0D && other.minX >= aabb.maxX) {
-				double dx = aabb.maxX - other.minX;
-				if (dx > offsetX) {
-					offsetX = dx;
-				}
+	/** Returns how far the box can move along the axis, up to the offset, before it touches the other box. */
+	private static double offset(Direction.Axis axis, AABB aabb, AABB other, double offset) {
+		for (Direction.Axis across : Direction.Axis.values()) {
+			if (across != axis && !(other.max(across) > aabb.min(across) && other.min(across) < aabb.max(across))) {
+				return offset;
 			}
 		}
-		return offsetX;
-	}
-
-	private static double offsetY(AABB aabb, AABB other, double offsetY) {
-		if (other.maxX > aabb.minX && other.minX < aabb.maxX && other.maxZ > aabb.minZ && other.minZ < aabb.maxZ) {
-			if (offsetY > 0.0D && other.maxY <= aabb.minY) {
-				double dy = aabb.minY - other.maxY;
-				if (dy < offsetY) {
-					offsetY = dy;
-				}
-			} else if (offsetY < 0.0D && other.minY >= aabb.maxY) {
-				double dy = aabb.maxY - other.minY;
-				if (dy > offsetY) {
-					offsetY = dy;
-				}
-			}
+		if (offset > 0.0D && other.max(axis) <= aabb.min(axis)) {
+			return Math.min(offset, aabb.min(axis) - other.max(axis));
 		}
-		return offsetY;
-	}
-
-	private static double offsetZ(AABB aabb, AABB other, double offsetZ) {
-		if (other.maxX > aabb.minX && other.minX < aabb.maxX && other.maxY > aabb.minY && other.minY < aabb.maxY) {
-			if (offsetZ > 0.0D && other.maxZ <= aabb.minZ) {
-				double dz = aabb.minZ - other.maxZ;
-				if (dz < offsetZ) {
-					offsetZ = dz;
-				}
-			} else if (offsetZ < 0.0D && other.minZ >= aabb.maxZ) {
-				double dz = aabb.maxZ - other.minZ;
-				if (dz > offsetZ) {
-					offsetZ = dz;
-				}
-			}
+		if (offset < 0.0D && other.min(axis) >= aabb.max(axis)) {
+			return Math.max(offset, aabb.max(axis) - other.min(axis));
 		}
-		return offsetZ;
+		return offset;
 	}
 
 	// ---- walking side ----
@@ -126,11 +91,8 @@ public final class ClimbPhysics {
 				facing.getStepY() * stickingDistance, facing.getStepZ() * stickingDistance);
 			double closestDst = Double.MAX_VALUE;
 			for (AABB box : climbableBoxes(mob, rules, area)) {
-				double d = switch (facing) {
-					case EAST, WEST -> Math.abs(offsetX(entityBox, box, -facing.getStepX() * stickingDistance));
-					case UP, DOWN -> Math.abs(offsetY(entityBox, box, -facing.getStepY() * stickingDistance));
-					case NORTH, SOUTH -> Math.abs(offsetZ(entityBox, box, -facing.getStepZ() * stickingDistance));
-				};
+				double step = facing.getAxisDirection().getStep();
+				double d = Math.abs(offset(facing.getAxis(), entityBox, box, -step * stickingDistance));
 				closestDst = Math.min(closestDst, d);
 			}
 			if (closestDst < closestFacingDst) {
@@ -537,7 +499,7 @@ public final class ClimbPhysics {
 
 	// ---- on position ----
 
-	/** Returns the block under the climber, relative to its surface. Returns null to keep the vanilla position. */
+	/** Returns the block under the climber, relative to its surface. */
 	public static BlockPos adjustedOnPos(Mob mob, ClimbState s) {
 		float offset = VERTICAL_OFFSET + 0.2f;
 		int x = Mth.floor(mob.getX() + s.attachmentOffsetX - (float) s.attachmentNormal.x * offset);

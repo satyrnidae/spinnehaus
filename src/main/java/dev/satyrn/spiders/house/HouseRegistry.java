@@ -2,7 +2,7 @@
 // A house is active, abandoned, or deleted. An active house has an owner and no other spider may claim it. The death or
 // despawn of the owner abandons the house. A spider without a house may claim an abandoned house. The registry deletes an
 // abandoned house, and its webs, when nobody claims it in time. Social spiders may share an active house. Each member has
-// its own entry with the same cells.
+// its own entry with the same cells. A new web of one member goes to each entry.
 package dev.satyrn.spiders.house;
 
 import com.mojang.serialization.Codec;
@@ -14,6 +14,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.resources.Identifier;
@@ -69,6 +70,17 @@ public class HouseRegistry extends SavedData {
 		return new ArrayList<>(this.houses.values());
 	}
 
+	/** Returns the active houses whose first cell passes the test. */
+	public List<Entry> activeHouses(Predicate<BlockPos> loaded) {
+		List<Entry> result = new ArrayList<>();
+		for (Entry entry : this.houses.values()) {
+			if (entry.abandonedAt() < 0 && !entry.cells().isEmpty() && loaded.test(entry.cells().get(0))) {
+				result.add(entry);
+			}
+		}
+		return result;
+	}
+
 	/** Sets the cells of the active house of the owner. An empty list removes the house. */
 	public void set(UUID owner, List<BlockPos> cells) {
 		this.set(owner, cells, false);
@@ -81,17 +93,8 @@ public class HouseRegistry extends SavedData {
 	 */
 	public List<UUID> set(UUID owner, List<BlockPos> cells, boolean social) {
 		Entry old = this.houses.get(owner);
-		List<UUID> members = new ArrayList<>();
-		if (social && !cells.isEmpty() && old != null && old.abandonedAt() == ACTIVE && !old.cells().equals(cells)) {
-			for (Entry entry : new ArrayList<>(this.houses.values())) {
-				if (!entry.owner().equals(owner) && entry.abandonedAt() == ACTIVE && entry.social()
-					&& entry.cells().equals(old.cells())) {
-					this.houses.put(entry.owner(), new Entry(entry.owner(), List.copyOf(cells), ACTIVE, true, entry.kills()));
-					members.add(entry.owner());
-					this.setDirty();
-				}
-			}
-		}
+		List<UUID> members = social && !cells.isEmpty() && old != null && old.abandonedAt() == ACTIVE
+			&& !old.cells().equals(cells) ? this.moveMembers(owner, old.cells(), cells) : new ArrayList<>();
 		// A change of the cells keeps the kills of an active house. An abandoned house has none.
 		int kills = old != null && old.abandonedAt() == ACTIVE ? old.kills() : 0;
 		Entry previous = cells.isEmpty() ? this.houses.remove(owner)
@@ -103,10 +106,43 @@ public class HouseRegistry extends SavedData {
 		return members;
 	}
 
+	/** Gives the new cells to the other members of a shared house. Returns those members. */
+	private List<UUID> moveMembers(UUID owner, List<BlockPos> from, List<BlockPos> to) {
+		List<UUID> members = new ArrayList<>();
+		for (Entry entry : new ArrayList<>(this.houses.values())) {
+			if (!entry.owner().equals(owner) && entry.abandonedAt() == ACTIVE && entry.social() && entry.cells().equals(from)) {
+				this.houses.put(entry.owner(), new Entry(entry.owner(), List.copyOf(to), ACTIVE, true, entry.kills()));
+				members.add(entry.owner());
+				this.setDirty();
+			}
+		}
+		return members;
+	}
+
 	/** Returns the cells of the active social house of the owner, or null if the owner has no such house. */
 	public @Nullable List<BlockPos> socialCells(UUID owner) {
 		Entry entry = this.houses.get(owner);
 		return entry == null || entry.abandonedAt() != ACTIVE || !entry.social() ? null : entry.cells();
+	}
+
+	/** Returns the house that passes the filter with the cell nearest to the position, within the radius, or null. */
+	private @Nullable Entry nearest(BlockPos pos, double radius, Predicate<Entry> filter) {
+		double bestDistance = radius * radius;
+		Entry best = null;
+		for (Entry entry : this.houses.values()) {
+			if (!filter.test(entry)) {
+				continue;
+			}
+			for (BlockPos cell : entry.cells()) {
+				double distance = cell.distSqr(pos);
+				// The first house wins a tie. A cell at exactly the radius counts.
+				if (distance < bestDistance || best == null && distance <= bestDistance) {
+					best = entry;
+					bestDistance = distance;
+				}
+			}
+		}
+		return best;
 	}
 
 	/**
@@ -114,21 +150,8 @@ public class HouseRegistry extends SavedData {
 	 * position. The new member gets the cells of that house. Returns the cells, or null if no house is in range.
 	 */
 	public List<BlockPos> join(UUID joiner, BlockPos pos, double radius) {
-		double limit = radius * radius;
-		Entry best = null;
-		double bestDistance = Double.MAX_VALUE;
-		for (Entry entry : this.houses.values()) {
-			if (entry.abandonedAt() != ACTIVE || !entry.social() || entry.owner().equals(joiner)) {
-				continue;
-			}
-			for (BlockPos cell : entry.cells()) {
-				double distance = cell.distSqr(pos);
-				if (distance <= limit && distance < bestDistance) {
-					best = entry;
-					bestDistance = distance;
-				}
-			}
-		}
+		Entry best = this.nearest(pos, radius,
+			entry -> entry.abandonedAt() == ACTIVE && entry.social() && !entry.owner().equals(joiner));
 		if (best == null) {
 			return null;
 		}
@@ -201,21 +224,7 @@ public class HouseRegistry extends SavedData {
 	 * active. Returns the cells, or null if no abandoned house is in range.
 	 */
 	public List<BlockPos> claim(UUID newOwner, BlockPos pos, double radius) {
-		double limit = radius * radius;
-		Entry best = null;
-		double bestDistance = Double.MAX_VALUE;
-		for (Entry entry : this.houses.values()) {
-			if (entry.abandonedAt() == ACTIVE) {
-				continue;
-			}
-			for (BlockPos cell : entry.cells()) {
-				double distance = cell.distSqr(pos);
-				if (distance <= limit && distance < bestDistance) {
-					best = entry;
-					bestDistance = distance;
-				}
-			}
-		}
+		Entry best = this.nearest(pos, radius, entry -> entry.abandonedAt() != ACTIVE);
 		if (best == null) {
 			return null;
 		}

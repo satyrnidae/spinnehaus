@@ -25,7 +25,10 @@ public class RetreatGoal extends Goal {
 	private static final double[] REACHES = {12.0, 7.0};
 
 	private final Spider spider;
-	private int stuck;
+	/** The tick count of the spider when it last had a way away. */
+	private int lastWayAway;
+	/** The tick count of the spider before which it does not search again. A failed search sets it. */
+	private int nextSearch;
 
 	public RetreatGoal(Spider spider) {
 		this.spider = spider;
@@ -38,12 +41,12 @@ public class RetreatGoal extends Goal {
 
 	@Override
 	public boolean canUse() {
-		if (!this.state().retreat) {
+		if (!this.state().behavior.retreat) {
 			return false;
 		}
 		LivingEntity target = this.spider.getTarget();
 		if (target == null || !target.isAlive() || !this.spider.isAlive() || this.spider.isVehicle()) {
-			this.state().retreat = false;
+			this.state().behavior.retreat = false;
 			return false;
 		}
 		return true;
@@ -51,7 +54,8 @@ public class RetreatGoal extends Goal {
 
 	@Override
 	public void start() {
-		this.stuck = 0;
+		this.lastWayAway = this.spider.tickCount;
+		this.nextSearch = this.spider.tickCount;
 	}
 
 	@Override
@@ -74,15 +78,20 @@ public class RetreatGoal extends Goal {
 		if (distance >= SpidersConfig.webThrow.farDistance) {
 			// The distance is enough. The spider stands and throws webs.
 			this.spider.getNavigation().stop();
-			this.stuck = 0;
+			this.lastWayAway = this.spider.tickCount;
 			SpiderWebs.tryThrow(this.spider, target);
 			return;
 		}
-		if (this.spider.tickCount % REPATH_TICKS == 0 || this.spider.getNavigation().isDone()) {
+		// One search tests many paths, so a spider without a way waits before the next one.
+		if (this.spider.tickCount >= this.nextSearch
+			&& (this.spider.tickCount % REPATH_TICKS == 0 || this.spider.getNavigation().isDone())) {
 			if (this.runAway(target)) {
-				this.stuck = 0;
-			} else if (++this.stuck * REPATH_TICKS >= STUCK_TICKS) {
-				this.fight();
+				this.lastWayAway = this.spider.tickCount;
+			} else {
+				this.nextSearch = this.spider.tickCount + REPATH_TICKS;
+				if (this.spider.tickCount - this.lastWayAway >= STUCK_TICKS) {
+					this.fight();
+				}
 			}
 		}
 	}
@@ -115,7 +124,7 @@ public class RetreatGoal extends Goal {
 
 	/** The spider gives up the retreat. The attack goals take over. */
 	private void fight() {
-		this.state().retreat = false;
+		this.state().behavior.retreat = false;
 		this.spider.getNavigation().stop();
 	}
 

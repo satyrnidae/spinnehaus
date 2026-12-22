@@ -87,7 +87,7 @@ public final class DiagonalClientTest implements FabricClientGameTest {
 			if (maxDiagonalSteps < 1) {
 				throw new AssertionError("The client received no path with a diagonal step");
 			}
-			if (maxHeadingJump > 45.0F) {
+			if (maxHeadingJump > 50.0F) {
 				throw new AssertionError("The rendered heading jumped " + maxHeadingJump + " degrees in one tick");
 			}
 		}

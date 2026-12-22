@@ -124,6 +124,7 @@ public final class PathDebugRenderer {
 			ClientPlayNetworking.send(new PathDebugRequest(enabled));
 			if (!enabled) {
 				PATHS.clear();
+				HOUSES.clear();
 			}
 		}
 	}

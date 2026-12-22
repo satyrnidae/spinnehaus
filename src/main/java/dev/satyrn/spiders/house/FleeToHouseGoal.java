@@ -33,11 +33,11 @@ public class FleeToHouseGoal extends Goal {
 	@Override
 	public boolean canUse() {
 		if (!SpidersConfig.house.enabled || !this.spider.isAlive() || this.spider.isVehicle()
-			|| ((Climber) this.spider).spiders$state().spawnerSpawned || SpiderHouse.nearest(this.spider) == null) {
+			|| ((Climber) this.spider).spiders$state().behavior.spawnerSpawned || SpiderHouse.nearest(this.spider) == null) {
 			return false;
 		}
 		if (!SpiderHouse.isAtHome(this.spider)) {
-			double part = ((Climber) this.spider).spiders$state().emboldened
+			double part = ((Climber) this.spider).spiders$state().behavior.emboldened
 				? SpidersConfig.house.emboldenedFleeHealth : SpidersConfig.house.fleeHealth;
 			return this.spider.getHealth() <= this.spider.getMaxHealth() * part;
 		}
@@ -68,7 +68,7 @@ public class FleeToHouseGoal extends Goal {
 
 	@Override
 	public void start() {
-		((Climber) this.spider).spiders$state().fleeing = true;
+		((Climber) this.spider).spiders$state().behavior.fleeing = true;
 		this.run();
 	}
 
@@ -113,10 +113,10 @@ public class FleeToHouseGoal extends Goal {
 	@Override
 	public void stop() {
 		this.spider.getNavigation().stop();
-		((Climber) this.spider).spiders$state().fleeing = false;
+		((Climber) this.spider).spiders$state().behavior.fleeing = false;
 		if (SpiderHouse.isAtHome(this.spider) && this.spider.isAlive()) {
 			// The spider stops at home: it leaves to fight. It is bolder until it is healed.
-			((Climber) this.spider).spiders$state().emboldened = true;
+			((Climber) this.spider).spiders$state().behavior.emboldened = true;
 		}
 	}
 }

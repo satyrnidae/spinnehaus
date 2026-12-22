@@ -3,7 +3,9 @@ package dev.satyrn.spiders.climb;
 
 import dev.satyrn.spiders.SpidersTags;
 import net.minecraft.core.BlockPos;
+import dev.satyrn.spiders.SpidersConfig;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -38,5 +40,10 @@ public interface ClimbRules {
 			return (1 - (1 - slip) * 0.25f) / 0.91f;
 		}
 		return friction;
+	}
+
+	/** True if rain at the position takes the grip on the side. Floors and ceilings keep it. */
+	static boolean rainStops(Level level, Direction side, BlockPos pos) {
+		return SpidersConfig.preventClimbingInRain && side.getAxis() != Direction.Axis.Y && level.isRainingAt(pos);
 	}
 }
