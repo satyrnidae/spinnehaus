@@ -4,7 +4,6 @@ package dev.satyrn.spiders.gametest;
 import dev.satyrn.spiders.SpidersMod;
 import dev.satyrn.spiders.mixin.MobAccessor;
 import java.util.Objects;
-import org.jspecify.annotations.NonNull;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
@@ -12,6 +11,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.phys.AABB;
+import org.jspecify.annotations.NonNull;
 
 final class TestSpiders {
 	private TestSpiders() {

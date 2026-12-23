@@ -19,16 +19,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-
-import org.jspecify.annotations.NonNull;
-
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.LevelBasedPermissionSet;
-import net.minecraft.server.players.PlayerList;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -41,12 +38,14 @@ import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.NonNull;
 import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.absolute;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildHouseRoom;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildWebFloor;
 import static dev.satyrn.spiders.gametest.GameTestSupport.hurtSpiderWithHouse;
 import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
+import static dev.satyrn.spiders.gametest.GameTestSupport.spiderHoldingAtHouse;
 import static dev.satyrn.spiders.gametest.GameTestSupport.webTarget;
 
 public class HouseBehaviorGameTests {
@@ -724,10 +723,7 @@ public class HouseBehaviorGameTests {
 
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void spiderAtHouseWaitsUntilFullyHealed(GameTestHelper helper) {
-		Spider spider = hurtSpiderWithHouse(helper, 0.8);
-		spider.teleportTo(helper.absoluteVec(new Vec3(12.5, 0, 2.5)).x, helper.absoluteVec(new Vec3(12.5, 0, 2.5)).y,
-			helper.absoluteVec(new Vec3(12.5, 0, 2.5)).z);
-		spider.setTarget(webTarget(helper, 4.5));
+		Spider spider = spiderHoldingAtHouse(helper);
 		FleeToHouseGoal goal = new FleeToHouseGoal(spider);
 		helper.assertTrue(goal.canUse(), Component.literal("A spider at 80% health does not wait"));
 		spider.setHealth(spider.getMaxHealth());

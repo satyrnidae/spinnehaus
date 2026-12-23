@@ -7,26 +7,17 @@ package dev.satyrn.spiders.gametest;
 import dev.satyrn.spiders.client.ClientClimbStore;
 import dev.satyrn.spiders.client.ClimbRenderData;
 import dev.satyrn.spiders.path.JumpModel;
-import java.util.Objects;
-import org.jspecify.annotations.NonNull;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.world.entity.LivingEntity;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.client.gui.components.debug.DebugScreenEntries;
-import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.animal.pig.Pig;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.spider.Spider;
-import net.minecraft.world.phys.AABB;
 import org.joml.Vector3f;
+import org.jspecify.annotations.NonNull;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class JumpClientTest implements FabricClientGameTest {
-	private static final @NonNull AABB ARENA =new AABB(-40, 90, -40, 40, 130, 40);
 	private static volatile boolean watching;
 	private static volatile int maxJumpSteps;
 	private static volatile int maxFaceJumpSteps;
@@ -38,32 +29,13 @@ public final class JumpClientTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(@NonNull ClientGameTestContext context) {
-		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			ClientLevel level = client.level;
-			if (!watching || level == null) {
-				return;
-			}
-			maxJumpSteps = Math.max(maxJumpSteps, PathSteps.jumps());
-			maxFaceJumpSteps = Math.max(maxFaceJumpSteps, PathSteps.eastFaceJumps());
-			for (Spider spider : level.getEntitiesOfClass(Spider.class, ARENA)) {
-				ClimbRenderData data = ClientClimbStore.get(spider.getId(), 1.0F);
-				if (data != null) {
-					// The model front is at -Z in model space. On a floor, nose up gives a positive Y in the heading.
-					Vector3f heading = data.rotation().transform(new Vector3f(0.0F, 0.0F, -1.0F));
-					if (lastHeading != null && Math.toDegrees(Math.acos(Math.max(-1.0F, Math.min(1.0F, heading.dot(lastHeading))))) > 30.0) {
-						headingFlips++;
-					}
-					lastHeading = heading;
-					maxRenderPitch = Math.max(maxRenderPitch, (float) Math.toDegrees(Math.asin(Math.max(-1.0F, Math.min(1.0F, heading.y)))));
-				}
-			}
-		});
+		ClientScenes.watchClientSpiders(() -> watching, JumpClientTest::sample);
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (!watching) {
 				return;
 			}
 			// The spider has no goals. The test paths it to its target, as the chase goal does.
-			for (Spider spider : server.overworld().getEntitiesOfClass(Spider.class, ARENA)) {
+			for (Spider spider : server.overworld().getEntitiesOfClass(Spider.class, ClientScenes.ARENA)) {
 				LivingEntity target = spider.getTarget();
 				if (target != null && spider.getNavigation().isDone() && spider.distanceToSqr(target) > 2.25) {
 					// A spider that is next to its target does not path again, as the attack goal does.
@@ -125,6 +97,22 @@ public final class JumpClientTest implements FabricClientGameTest {
 
 	}
 
+	private static void sample(Spider spider) {
+		maxJumpSteps = Math.max(maxJumpSteps, PathSteps.jumps());
+		maxFaceJumpSteps = Math.max(maxFaceJumpSteps, PathSteps.eastFaceJumps());
+		ClimbRenderData data = ClientClimbStore.get(spider.getId(), 1.0F);
+		if (data != null) {
+			// The model front is at -Z in model space. On a floor, nose up gives a positive Y in the heading.
+			Vector3f heading = ClientScenes.modelAxis(data, -1.0F);
+			if (lastHeading != null && ClientScenes.angle(heading, lastHeading) > 30.0F) {
+				headingFlips++;
+			}
+			lastHeading = heading;
+			maxRenderPitch = Math.max(maxRenderPitch,
+				(float) Math.toDegrees(Math.asin(Math.max(-1.0F, Math.min(1.0F, heading.y)))));
+		}
+	}
+
 	/**
 	 * Runs one scene in a new world: the start platform at x 0..3, the extra blocks, and a spider with a pig as target.
 	 * It lets the scene run, takes screenshots, and returns the final x of the spider. The final y and health are in
@@ -132,35 +120,16 @@ public final class JumpClientTest implements FabricClientGameTest {
 	 */
 	private double scene(ClientGameTestContext context, String name, double pigX, double pigY, String... fills) {
 		double[] result = new double[3];
-		try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(true).create()) {
-			world.getServer().runCommand("gamemode spectator @a");
-			world.getServer().runCommand("time set noon");
-			world.getServer().runCommand("gamerule spawn_mobs false");
-			world.getServer().runCommand("fill -2 80 -4 18 112 6 air");
+		try (TestSingleplayerContext world = ClientScenes.spectatorWorld(context,
+			"fill -2 80 -4 18 112 6 air",
 			// A barrier floor under the scene keeps the search small and a spider cannot land on it.
-			world.getServer().runCommand("fill -2 88 -4 18 88 6 barrier");
-			world.getServer().runCommand("fill 0 99 0 3 99 2 stone");
-			for (String fill : fills) {
-				world.getServer().runCommand(Objects.requireNonNull(fill));
-			}
-			world.getServer().runCommand("summon spider 0.5 100 1.5");
-			world.getServer().runOnServer(server -> TestSpiders.strip(server, ARENA));
-			world.getServer().runOnServer(server -> {
-				Spider spider =
-					Objects.requireNonNull(server.overworld().getEntitiesOfClass(Spider.class, ARENA).getFirst());
-				Pig pig = Objects.requireNonNull(EntityTypes.PIG.create(server.overworld(), EntitySpawnReason.COMMAND));
-				pig.setPos(pigX, pigY, 1.5);
-				pig.setNoAi(true);
-				pig.setNoGravity(true);
-				server.overworld().addFreshEntity(pig);
-				spider.setTarget(pig);
-			});
+			"fill -2 88 -4 18 88 6 barrier",
+			"fill 0 99 0 3 99 2 stone")) {
+			ClientScenes.run(world, fills);
+			ClientScenes.summonSpider(world, "0.5 100 1.5",
+				spider -> ClientScenes.addPigTarget(spider, pigX, pigY, 1.5).setNoGravity(true));
 			world.getServer().runCommand("tp @a 5 106 -6 0 35");
-			context.runOnClient(client -> {
-				if (!client.debugEntries.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES)) {
-					client.debugEntries.toggleStatus(DebugScreenEntries.ENTITY_HITBOXES);
-				}
-			});
+			ClientScenes.showHitboxes(context);
 			maxJumpSteps = 0;
 			maxFaceJumpSteps = 0;
 			maxRenderPitch = 0.0F;
@@ -173,8 +142,7 @@ public final class JumpClientTest implements FabricClientGameTest {
 			context.takeScreenshot("jump_" + name + "_2_after");
 			watching = false;
 			world.getServer().runOnServer(server -> {
-				Spider spider =
-					Objects.requireNonNull(server.overworld().getEntitiesOfClass(Spider.class, ARENA).getFirst());
+				Spider spider = ClientScenes.spider(server);
 				result[0] = spider.getX();
 				result[1] = spider.getY();
 				result[2] = spider.getHealth();

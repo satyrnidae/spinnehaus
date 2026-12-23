@@ -25,6 +25,8 @@ public final class ClimbPhysics {
 	public static final float VERTICAL_OFFSET = 0.4f;
 	/** The cube of the friction of a normal block, 0.6. Vanilla uses it to set the speed on a slippery block. */
 	private static final float DEFAULT_FRICTION_CUBED = 0.21600002F;
+	/** A difference in a coordinate that is at most this size counts as no movement. */
+	private static final double MOVEMENT_EPSILON = 0.000001D;
 
 	private ClimbPhysics() {
 	}
@@ -362,9 +364,9 @@ public final class ClimbPhysics {
 		mob.move(MoverType.SELF, probeVector);
 		Vec3 moved = mob.position().subtract(start);
 		Vec3 collisionNormal = new Vec3(
-			Math.abs(moved.x - probeVector.x) > 0.000001D ? Math.signum(-probeVector.x) : 0,
-			Math.abs(moved.y - probeVector.y) > 0.000001D ? Math.signum(-probeVector.y) : 0,
-			Math.abs(moved.z - probeVector.z) > 0.000001D ? Math.signum(-probeVector.z) : 0).normalize();
+			Math.abs(moved.x - probeVector.x) > MOVEMENT_EPSILON ? Math.signum(-probeVector.x) : 0,
+			Math.abs(moved.y - probeVector.y) > MOVEMENT_EPSILON ? Math.signum(-probeVector.y) : 0,
+			Math.abs(moved.z - probeVector.z) > MOVEMENT_EPSILON ? Math.signum(-probeVector.z) : 0).normalize();
 		mob.setPos(start);
 		mob.setDeltaMovement(motion);
 		return collisionNormal;
@@ -479,7 +481,7 @@ public final class ClimbPhysics {
 	}
 
 	public static void afterMove(Mob mob, ClimbState s, Vec3 requested) {
-		if (Math.abs(mob.getY() - s.preMoveY - requested.y) > 0.000001D) {
+		if (Math.abs(mob.getY() - s.preMoveY - requested.y) > MOVEMENT_EPSILON) {
 			mob.setDeltaMovement(mob.getDeltaMovement().multiply(1, 0, 1));
 		}
 		if (mob.horizontalCollision || mob.verticalCollision) {

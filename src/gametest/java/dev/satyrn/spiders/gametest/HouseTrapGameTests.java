@@ -25,6 +25,7 @@ import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.absolute;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildHouseRoom;
 import static dev.satyrn.spiders.gametest.GameTestSupport.caveSpider;
+import static dev.satyrn.spiders.gametest.GameTestSupport.caveSpiderPair;
 import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
 import static dev.satyrn.spiders.gametest.GameTestSupport.webTarget;
 
@@ -56,12 +57,9 @@ public class HouseTrapGameTests {
 	/** The members of a shared house share its kills. */
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void sharedHouseSharesKills(GameTestHelper helper) {
-		buildHouseRoom(helper);
-		CaveSpider first = caveSpider(helper, 2.5, 0, 2.5);
-		CaveSpider second = caveSpider(helper, 4.5, 0, 2.5);
-		BlockPos cell = absolute(helper, 2, 2, 2);
-		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
-		SpiderHouse.add(first, cell);
+		GameTestSupport.CaveSpiderPair pair = caveSpiderPair(helper);
+		CaveSpider first = pair.first();
+		CaveSpider second = pair.second();
 		HouseRegistry registry = HouseRegistry.get(helper.getLevel());
 		registry.recordKill(first.getUUID());
 		SpiderHouse.joinShared(helper.getLevel(), second);

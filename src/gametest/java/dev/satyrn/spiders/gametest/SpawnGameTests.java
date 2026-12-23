@@ -11,7 +11,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
@@ -19,11 +18,10 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.spider.CaveSpider;
 import net.minecraft.world.entity.monster.spider.Spider;
-import net.minecraft.world.level.storage.TagValueInput;
-import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
 import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildHouseRoom;
+import static dev.satyrn.spiders.gametest.GameTestSupport.copyHouseData;
 import static dev.satyrn.spiders.gametest.GameTestSupport.houseSpider;
 import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
 
@@ -121,24 +119,17 @@ public class SpawnGameTests {
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void caveSpiderSpawnSetsRandomScale(GameTestHelper helper) {
 		CaveSpider spider = helper.spawn(EntityTypes.CAVE_SPIDER, new Vec3(8.5, 0, 2.5));
-		double low = Double.MAX_VALUE;
-		double high = -Double.MAX_VALUE;
-		for (int i = 0; i < 100; i++) {
-			spider.finalizeSpawn(helper.getLevel(), helper.getLevel().getCurrentDifficultyAt(spider.blockPosition()),
-				EntitySpawnReason.NATURAL, null);
-			double scale = spider.getAttributeValue(Attributes.SCALE);
-			low = Math.min(low, scale);
-			high = Math.max(high, scale);
-		}
-		helper.assertTrue(low >= 0.75 && high <= 1.1, Component.literal("The scale range is " + low + " to " + high));
-		helper.assertTrue(high - low > 0.2, Component.literal("The scale did not vary: " + low + " to " + high));
-		helper.succeed();
+		assertRandomScale(helper, spider, 1.1, 0.2);
 	}
 
 	/** A spawn gives the spider a random scale from 0.75 to 1.25. */
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void spawnSetsRandomScale(GameTestHelper helper) {
-		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
+		assertRandomScale(helper, idleSpider(helper, 8.5, 0, 2.5), 1.25, 0.3);
+	}
+
+	/** Spawns the spider 100 times. Each scale must be from 0.75 to max, and the scales must vary by the spread. */
+	private static void assertRandomScale(GameTestHelper helper, Spider spider, double max, double spread) {
 		double low = Double.MAX_VALUE;
 		double high = -Double.MAX_VALUE;
 		for (int i = 0; i < 100; i++) {
@@ -148,8 +139,8 @@ public class SpawnGameTests {
 			low = Math.min(low, scale);
 			high = Math.max(high, scale);
 		}
-		helper.assertTrue(low >= 0.75 && high <= 1.25, Component.literal("The scale range is " + low + " to " + high));
-		helper.assertTrue(high - low > 0.3, Component.literal("The scale did not vary: " + low + " to " + high));
+		helper.assertTrue(low >= 0.75 && high <= max, Component.literal("The scale range is " + low + " to " + high));
+		helper.assertTrue(high - low > spread, Component.literal("The scale did not vary: " + low + " to " + high));
 		helper.succeed();
 	}
 
@@ -172,12 +163,8 @@ public class SpawnGameTests {
 		buildHouseRoom(helper);
 		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
 		((Climber) spider).spiders$state().behavior.spawnerSpawned = true;
-		TagValueOutput out = TagValueOutput
-			.createWithContext(ProblemReporter.DISCARDING, helper.getLevel().registryAccess());
-		SpiderHouse.save(spider, out);
 		Spider other = idleSpider(helper, 6.5, 0, 2.5);
-		SpiderHouse.load(other, TagValueInput.create(ProblemReporter.DISCARDING,
-			helper.getLevel().registryAccess(), out.buildResult()));
+		copyHouseData(helper, spider, other);
 		helper.assertTrue(((Climber) other).spiders$state().behavior.spawnerSpawned,
 			Component.literal("The spawner mark was lost"));
 		helper.succeed();

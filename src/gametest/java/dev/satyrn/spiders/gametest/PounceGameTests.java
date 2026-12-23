@@ -5,6 +5,7 @@ import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.climb.ClimbState;
 import dev.satyrn.spiders.control.BetterLeapAtTargetGoal;
 import dev.satyrn.spiders.mixin.MobAccessor;
+import java.util.Objects;
 import java.util.function.Consumer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -18,6 +19,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildOverhang;
+import static dev.satyrn.spiders.gametest.GameTestSupport.caveSpider;
 import static dev.satyrn.spiders.gametest.GameTestSupport.floor;
 import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
 import static dev.satyrn.spiders.gametest.GameTestSupport.isolate;
@@ -161,11 +163,15 @@ public class PounceGameTests {
 		buildOverhang(helper);
 		Spider spider = idleSpider(helper, 5.5, 0, 2.5);
 		// A target within 5 blocks draws no web. The pig is 3 blocks away, so the spider leaps at once.
-		pounceScene(helper, spider, () -> armPounce(helper, spider, 4.5), 100, run -> {
-			helper.assertTrue(run.leapTick >= 0 && run.leapTick <= 90, Component.literal("The leap came at " + run.leapTick));
-			helper.assertTrue(run.webTickAtLeap == 0, Component.literal("The spider threw a web at a close target"));
-			helper.succeed();
-		});
+		pounceScene(helper, spider, () -> armPounce(helper, spider, 4.5), 100,
+			run -> assertEarlyLeapWithoutWeb(helper, run, "The spider threw a web at a close target"));
+	}
+
+	private static void assertEarlyLeapWithoutWeb(GameTestHelper helper, PounceRun run, String webMessage) {
+		helper.assertTrue(run.leapTick >= 0 && run.leapTick <= 90,
+			Component.literal("The leap came at " + run.leapTick));
+		helper.assertTrue(run.webTickAtLeap == 0, Component.literal(Objects.requireNonNull(webMessage)));
+		helper.succeed();
 	}
 
 	@GameTest(maxTicks = 400, structure = ARENA)
@@ -175,11 +181,7 @@ public class PounceGameTests {
 		pounceScene(helper, spider, () -> {
 			helper.setBlock(new BlockPos(4, 0, 2), Blocks.COBWEB);
 			armPounce(helper, spider, 4.5);
-		}, 100, run -> {
-			helper.assertTrue(run.leapTick >= 0 && run.leapTick <= 90, Component.literal("The leap came at " + run.leapTick));
-			helper.assertTrue(run.webTickAtLeap == 0, Component.literal("The spider threw a web at a webbed target"));
-			helper.succeed();
-		});
+		}, 100, run -> assertEarlyLeapWithoutWeb(helper, run, "The spider threw a web at a webbed target"));
 	}
 
 	@GameTest(maxTicks = 400, structure = ARENA)
@@ -209,14 +211,9 @@ public class PounceGameTests {
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void caveSpiderPouncesWithoutWeb(GameTestHelper helper) {
 		buildOverhang(helper);
-		Spider spider = helper.spawn(EntityTypes.CAVE_SPIDER, new Vec3(5.5, 0, 2.5));
-		((MobAccessor) spider).spiders$goalSelector().removeAllGoals(goal -> true);
-		((MobAccessor) spider).spiders$targetSelector().removeAllGoals(goal -> true);
-		pounceScene(helper, spider, () -> armPounce(helper, spider, 4.5), 100, run -> {
-			helper.assertTrue(run.leapTick >= 0 && run.leapTick <= 90, Component.literal("The leap came at " + run.leapTick));
-			helper.assertTrue(run.webTickAtLeap == 0, Component.literal("A cave spider threw a web"));
-			helper.succeed();
-		});
+		Spider spider = caveSpider(helper, 5.5, 0, 2.5);
+		pounceScene(helper, spider, () -> armPounce(helper, spider, 4.5), 100,
+			run -> assertEarlyLeapWithoutWeb(helper, run, "A cave spider threw a web"));
 	}
 
 	@GameTest(maxTicks = 400, structure = ARENA)

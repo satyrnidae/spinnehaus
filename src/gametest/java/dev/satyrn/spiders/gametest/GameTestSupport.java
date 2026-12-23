@@ -8,11 +8,9 @@ import dev.satyrn.spiders.mixin.MobAccessor;
 import dev.satyrn.spiders.path.SurfaceNode;
 import java.util.List;
 import java.util.Objects;
-
-import org.jspecify.annotations.NonNull;
-
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.monster.spider.CaveSpider;
@@ -20,7 +18,10 @@ import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.NonNull;
 
 final class GameTestSupport {
 	private GameTestSupport() {
@@ -44,15 +45,7 @@ final class GameTestSupport {
 	 * The gap from the floor to the slab end is 3 blocks, more than a spider can jump.
 	 */
 	static void buildOverhang(GameTestHelper helper) {
-		for (int x = 0; x <= 9; x++) {
-			for (int z = 0; z <= 4; z++) {
-				helper.setBlock(new BlockPos(x, -1, z), Blocks.STONE);
-			}
-			for (int y = 0; y <= 10; y++) {
-				helper.setBlock(new BlockPos(x, y, 0), Blocks.BARRIER);
-				helper.setBlock(new BlockPos(x, y, 4), Blocks.BARRIER);
-			}
-		}
+		buildLane(helper, 9, 10);
 		for (int z = 1; z <= 3; z++) {
 			for (int y = 0; y <= 3; y++) {
 				helper.setBlock(new BlockPos(6, y, z), Blocks.STONE);
@@ -64,6 +57,62 @@ final class GameTestSupport {
 				helper.setBlock(new BlockPos(3, y, z), Blocks.STONE);
 			}
 		}
+	}
+
+	/**
+	 * A stone floor with a wall of barriers on each side, along x. A spider cannot cling to a barrier, so it cannot
+	 * leave the lane by the barrier of the structure.
+	 */
+	static void buildLane(GameTestHelper helper, int endX, int height) {
+		for (int x = 0; x <= endX; x++) {
+			for (int z = 0; z <= 4; z++) {
+				helper.setBlock(new BlockPos(x, -1, z), Blocks.STONE);
+			}
+			for (int y = 0; y <= height; y++) {
+				helper.setBlock(new BlockPos(x, y, 0), Blocks.BARRIER);
+				helper.setBlock(new BlockPos(x, y, 4), Blocks.BARRIER);
+			}
+		}
+	}
+
+	/** Two level platforms in a closed box, 2 empty columns apart, with a spider on the first one. */
+	static @NonNull Spider spiderAtFlatGap(GameTestHelper helper) {
+		isolate(helper, 0, 1, 9, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		floor(helper, 6, 9, 1, 3, -1);
+		return idleSpider(helper, 1.5, 0, 2.5);
+	}
+
+	/** Two cave spiders in the house room. The first one has a house of one web. The second one has no house. */
+	record CaveSpiderPair(CaveSpider first, CaveSpider second, BlockPos cell) {
+	}
+
+	static @NonNull CaveSpiderPair caveSpiderPair(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		CaveSpider first = caveSpider(helper, 2.5, 0, 2.5);
+		CaveSpider second = caveSpider(helper, 4.5, 0, 2.5);
+		BlockPos cell = absolute(helper, 2, 2, 2);
+		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
+		SpiderHouse.add(first, cell);
+		return new CaveSpiderPair(first, second, cell);
+	}
+
+	/** Saves the house data of a spider and loads it into another spider. */
+	static void copyHouseData(GameTestHelper helper, Spider from, Spider to) {
+		TagValueOutput out = TagValueOutput
+			.createWithContext(ProblemReporter.DISCARDING, helper.getLevel().registryAccess());
+		SpiderHouse.save(from, out);
+		SpiderHouse.load(to, TagValueInput.create(ProblemReporter.DISCARDING,
+			helper.getLevel().registryAccess(), out.buildResult()));
+	}
+
+	/** A spider at 80% health that holds at its house, with a target in front of it. */
+	static @NonNull Spider spiderHoldingAtHouse(GameTestHelper helper) {
+		Spider spider = hurtSpiderWithHouse(helper, 0.8);
+		Vec3 home = helper.absoluteVec(new Vec3(12.5, 0, 2.5));
+		spider.teleportTo(home.x, home.y, home.z);
+		spider.setTarget(webTarget(helper, 4.5));
+		return spider;
 	}
 
 	static Path pathTo(GameTestHelper helper, Spider spider, @NonNull BlockPos target) {

@@ -413,7 +413,7 @@ public final class SpiderHouse {
 	}
 
 	/** Returns the house cell that is nearest to the spider, or null. */
-	public static BlockPos nearest(Spider spider) {
+	public static @Nullable BlockPos nearest(Spider spider) {
 		BlockPos best = null;
 		double bestDistance = Double.MAX_VALUE;
 		for (BlockPos pos : cells(spider)) {

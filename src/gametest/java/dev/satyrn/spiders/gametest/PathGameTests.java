@@ -34,6 +34,7 @@ import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
 import static dev.satyrn.spiders.gametest.GameTestSupport.isolate;
 import static dev.satyrn.spiders.gametest.GameTestSupport.keepWalkingTo;
 import static dev.satyrn.spiders.gametest.GameTestSupport.pathTo;
+import static dev.satyrn.spiders.gametest.GameTestSupport.spiderAtFlatGap;
 
 public class PathGameTests {
 	@GameTest(maxTicks = 20)
@@ -252,39 +253,28 @@ public class PathGameTests {
 
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathNoJumpOntoFire(GameTestHelper helper) {
-		isolate(helper, 0, 1, 9, 3);
-		floor(helper, 0, 3, 1, 3, -1);
-		floor(helper, 6, 9, 1, 3, -1);
-		for (int z = 1; z <= 3; z++) {
-			helper.setBlock(new BlockPos(6, 0, z), Blocks.FIRE);
-		}
-		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
-		chase(helper, spider);
-		Path path = pathTo(helper, spider, new BlockPos(8, 0, 2));
-		for (int z = 1; z <= 3; z++) {
-			helper.assertTrue(!hasKindAt(helper, path, SurfaceNode.Kind.JUMP, 6, z),
-				Component.literal("The path jumps onto the fire: " + describe(helper, path)));
-		}
-		helper.succeed();
+		assertNoJumpOnto(helper, Objects.requireNonNull(Blocks.FIRE.defaultBlockState()), "fire");
 	}
 
 	/** A stalagmite is not free and has no sturdy top face, so no node can land on it. This test keeps that so. */
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathNoJumpOntoStalagmite(GameTestHelper helper) {
-		isolate(helper, 0, 1, 9, 3);
-		floor(helper, 0, 3, 1, 3, -1);
-		floor(helper, 6, 9, 1, 3, -1);
 		BlockState tip = Objects.requireNonNull(Blocks.POINTED_DRIPSTONE.defaultBlockState().setValue(
 			PointedDripstoneBlock.TIP_DIRECTION, Direction.UP));
+		assertNoJumpOnto(helper, tip, "stalagmite");
+	}
+
+	/** Puts the hazard on the first column of the far platform. No jump of the path may land on it. */
+	private static void assertNoJumpOnto(GameTestHelper helper, BlockState hazard, String name) {
+		Spider spider = spiderAtFlatGap(helper);
 		for (int z = 1; z <= 3; z++) {
-			helper.setBlock(new BlockPos(6, 0, z), tip);
+			helper.setBlock(new BlockPos(6, 0, z), Objects.requireNonNull(hazard));
 		}
-		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
 		chase(helper, spider);
 		Path path = pathTo(helper, spider, new BlockPos(8, 0, 2));
 		for (int z = 1; z <= 3; z++) {
 			helper.assertTrue(!hasKindAt(helper, path, SurfaceNode.Kind.JUMP, 6, z),
-				Component.literal("The path jumps onto the stalagmite: " + describe(helper, path)));
+				Component.literal("The path jumps onto the " + name + ": " + describe(helper, path)));
 		}
 		helper.succeed();
 	}

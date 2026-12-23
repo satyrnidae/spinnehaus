@@ -5,20 +5,16 @@ import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.climb.ClimbPhysics;
 import dev.satyrn.spiders.climb.ClimbState;
 import dev.satyrn.spiders.control.ClimberMoveControl;
-import dev.satyrn.spiders.mixin.EntityAccessor;
+import dev.satyrn.spiders.gametest.mixin.EntityStepAccessor;
 import dev.satyrn.spiders.net.NameRewrite;
 import dev.satyrn.spiders.path.SurfaceNavigation;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import net.minecraft.world.entity.Mob;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
-
-import org.jspecify.annotations.NonNull;
-
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,14 +25,17 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.syncher.SynchedEntityData.DataValue;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.NonNull;
 import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.absolute;
+import static dev.satyrn.spiders.gametest.GameTestSupport.buildLane;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildOverhang;
 import static dev.satyrn.spiders.gametest.GameTestSupport.floor;
 import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
@@ -159,11 +158,11 @@ public class ClimbingGameTests {
 		}
 		Spider spider = idleSpider(helper, 5.5, 0, 2.5);
 		spider.setYRot(-90.0F);
-		float[] last = { ((EntityAccessor) spider).spiders$nextStep() };
+		float[] last = { ((EntityStepAccessor) spider).spiderstest$nextStep() };
 		int[] wallSteps = { 0 };
 		helper.onEachTick(() -> {
 			((MoveControl<?>) spider.getMoveControl()).strafe(1.0F, 0.0F);
-			float next = ((EntityAccessor) spider).spiders$nextStep();
+			float next = ((EntityStepAccessor) spider).spiderstest$nextStep();
 			if (next != last[0] && Math.abs(((Climber) spider).spiders$state().attachmentNormal.y) < 0.3) {
 				wallSteps[0]++;
 			}
@@ -190,11 +189,11 @@ public class ClimbingGameTests {
 		floor(helper, 0, 14, 1, 3, 5);
 		Spider spider = idleSpider(helper, 5.5, 0, 2.5);
 		spider.setYRot(-90.0F);
-		float[] last = { ((EntityAccessor) spider).spiders$nextStep() };
+		float[] last = { ((EntityStepAccessor) spider).spiderstest$nextStep() };
 		int[] ceilingSteps = { 0 };
 		helper.onEachTick(() -> {
 			((MoveControl<?>) spider.getMoveControl()).strafe(1.0F, 0.0F);
-			float next = ((EntityAccessor) spider).spiders$nextStep();
+			float next = ((EntityStepAccessor) spider).spiderstest$nextStep();
 			if (next != last[0] && ((Climber) spider).spiders$state().attachmentNormal.y < -0.95) {
 				ceilingSteps[0]++;
 			}
@@ -332,13 +331,17 @@ public class ClimbingGameTests {
 		// Floor, up the west face of W, left along the ceiling, around the end of the slab (a convex turn), and up.
 		buildOverhang(helper);
 		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
-		BlockPos target = helper.absolutePos(new BlockPos(2, 7, 2));
+		walkRoute(helper, spider, helper.absolutePos(new BlockPos(2, 7, 2)),
+			List.of("floor", "wall facing -x", "ceiling", "wall facing -x"));
+	}
+
+	/** Walks the spider to the target. The test passes there if the spider used these surfaces in this order. */
+	private static void walkRoute(GameTestHelper helper, Spider spider, BlockPos target, List<String> expected) {
 		List<String> surfaces = new ArrayList<>();
 		helper.onEachTick(() -> {
 			recordSurface(spider, surfaces);
 			keepWalkingTo(spider, target);
-			if (spider.position().distanceTo(Vec3.atBottomCenterOf(target)) < 1.2) {
-				List<String> expected = List.of("floor", "wall facing -x", "ceiling", "wall facing -x");
+			if (spider.position().distanceTo(Vec3.atBottomCenterOf(Objects.requireNonNull(target))) < 1.2) {
 				helper.assertTrue(surfaces.equals(expected), Component.literal("The spider used the surfaces " + surfaces));
 				helper.succeed();
 			}
@@ -373,17 +376,7 @@ public class ClimbingGameTests {
 	 * W2 has no blocks below y=3.
 	 */
 	static void buildTetromino(GameTestHelper helper) {
-		for (int x = 0; x <= 6; x++) {
-			for (int z = 0; z <= 4; z++) {
-				helper.setBlock(new BlockPos(x, -1, z), Blocks.STONE);
-			}
-			// Barrier walls along the lane. A spider cannot cling to a barrier, so it cannot leave by the barrier of
-			// the structure.
-			for (int y = 0; y <= 9; y++) {
-				helper.setBlock(new BlockPos(x, y, 0), Blocks.BARRIER);
-				helper.setBlock(new BlockPos(x, y, 4), Blocks.BARRIER);
-			}
-		}
+		buildLane(helper, 6, 9);
 		for (int z = 1; z <= 3; z++) {
 			for (int y = 0; y <= 3; y++) {
 				helper.setBlock(new BlockPos(1, y, z), Blocks.STONE);
@@ -404,17 +397,8 @@ public class ClimbingGameTests {
 		// the final target only. The surfaces must come in this order, and none may repeat.
 		buildTetromino(helper);
 		Spider spider = idleSpider(helper, 4.5, 0, 2.5);
-		BlockPos target = helper.absolutePos(new BlockPos(4, 6, 2));
-		List<String> surfaces = new ArrayList<>();
-		helper.onEachTick(() -> {
-			recordSurface(spider, surfaces);
-			keepWalkingTo(spider, target);
-			if (spider.position().distanceTo(Vec3.atBottomCenterOf(target)) < 1.2) {
-				List<String> expected = List.of("floor", "wall facing +x", "ceiling", "wall facing -x");
-				helper.assertTrue(surfaces.equals(expected), Component.literal("The spider used the surfaces " + surfaces));
-				helper.succeed();
-			}
-		});
+		walkRoute(helper, spider, helper.absolutePos(new BlockPos(4, 6, 2)),
+			List.of("floor", "wall facing +x", "ceiling", "wall facing -x"));
 	}
 
 	@GameTest(maxTicks = 80)

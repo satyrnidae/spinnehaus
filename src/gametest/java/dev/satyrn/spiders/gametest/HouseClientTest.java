@@ -12,26 +12,22 @@ import dev.satyrn.spiders.mixin.MobAccessor;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
-import org.jspecify.annotations.NonNull;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.AABB;
+import org.jspecify.annotations.NonNull;
+import static dev.satyrn.spiders.gametest.ClientScenes.spider;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class HouseClientTest implements FabricClientGameTest {
-	private static final @NonNull AABB ARENA =new AABB(-40, 90, -40, 40, 130, 40);
 	/** The house cell of the return scene. */
 	private static final BlockPos HOUSE_CELL = new BlockPos(1, 102, 1);
 	private static volatile boolean chasing;
@@ -45,7 +41,7 @@ public final class HouseClientTest implements FabricClientGameTest {
 	public void runTest(@NonNull ClientGameTestContext context) {
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (sweating) {
-				for (Spider spider : server.overworld().getEntitiesOfClass(Spider.class, ARENA)) {
+				for (Spider spider : server.overworld().getEntitiesOfClass(Spider.class, ClientScenes.ARENA)) {
 					// The spider faces the camera: yaw 180 looks toward -Z.
 					spider.setYRot(180.0F);
 					spider.setYHeadRot(180.0F);
@@ -58,7 +54,7 @@ public final class HouseClientTest implements FabricClientGameTest {
 			if (!chasing) {
 				return;
 			}
-			for (Spider spider : server.overworld().getEntitiesOfClass(Spider.class, ARENA)) {
+			for (Spider spider : server.overworld().getEntitiesOfClass(Spider.class, ClientScenes.ARENA)) {
 				Pig pig = spider.getTarget() instanceof Pig target ? target : null;
 				if (pig == null) {
 					continue;
@@ -95,17 +91,12 @@ public final class HouseClientTest implements FabricClientGameTest {
 
 	/** A spider in a corner builds a house. The client sees the webs. */
 	private void buildScene(ClientGameTestContext context) {
-		try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(true).create()) {
-			prepare(world, "fill 0 99 0 8 99 2 stone", "fill 4 100 0 4 102 2 stone", "fill 0 103 0 8 103 2 stone");
-			world.getServer().runCommand("summon spider 3.5 102 1.5");
-			world.getServer().runOnServer(server -> {
-				TestSpiders.strip(server, ARENA);
-				Spider spider =
-					Objects.requireNonNull(server.overworld().getEntitiesOfClass(Spider.class, ARENA).getFirst());
-				((MobAccessor) spider).spiders$goalSelector().addGoal(5, new IdleWebGoal(spider, () -> 0.25));
-			});
+		try (TestSingleplayerContext world = prepare(context,
+			"fill 0 99 0 8 99 2 stone", "fill 4 100 0 4 102 2 stone", "fill 0 103 0 8 103 2 stone")) {
+			ClientScenes.summonSpider(world, "3.5 102 1.5", spider ->
+				((MobAccessor) spider).spiders$goalSelector().addGoal(5, new IdleWebGoal(spider, () -> 0.25)));
 			world.getServer().runCommand("tp @a 3.5 101 -5 0 5");
-			showHitboxes(context);
+			ClientScenes.showHitboxes(context);
 			context.waitTicks(10);
 			context.takeScreenshot("house_build_1_start");
 			boolean built = waitFor(context, world, 300, server -> SpiderHouse.cells(spider(server)).size() >= 3);
@@ -142,23 +133,15 @@ public final class HouseClientTest implements FabricClientGameTest {
 
 	/** A spider chases a pig away from its house. The pig dies. The spider walks back to the house. */
 	private void returnScene(ClientGameTestContext context) {
-		try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(true).create()) {
-			prepare(world, "fill 0 99 0 18 99 2 stone", "fill 0 103 0 3 103 2 stone", "setblock 1 102 1 cobweb");
-			world.getServer().runCommand("summon spider 1.5 100 1.5");
-			world.getServer().runOnServer(server -> {
-				TestSpiders.strip(server, ARENA);
-				Spider spider =
-					Objects.requireNonNull(server.overworld().getEntitiesOfClass(Spider.class, ARENA).getFirst());
+		try (TestSingleplayerContext world = prepare(context,
+			"fill 0 99 0 18 99 2 stone", "fill 0 103 0 3 103 2 stone", "setblock 1 102 1 cobweb")) {
+			ClientScenes.summonSpider(world, "1.5 100 1.5", spider -> {
 				((MobAccessor) spider).spiders$goalSelector().addGoal(4, new ReturnHouseGoal(spider));
 				SpiderHouse.add(spider, HOUSE_CELL);
-				Pig pig = Objects.requireNonNull(EntityTypes.PIG.create(server.overworld(), EntitySpawnReason.COMMAND));
-				pig.setPos(16.5, 100, 1.5);
-				pig.setNoAi(true);
-				server.overworld().addFreshEntity(pig);
-				spider.setTarget(pig);
+				ClientScenes.addPigTarget(spider, 16.5, 100, 1.5);
 			});
 			world.getServer().runCommand("tp @a 9 101 -8 0 5");
-			showHitboxes(context);
+			ClientScenes.showHitboxes(context);
 			pigKilled = false;
 			distanceAtKill = 0.0;
 			chasing = true;
@@ -186,23 +169,16 @@ public final class HouseClientTest implements FabricClientGameTest {
 
 	/** A hurt spider runs home with a pig close behind it. The client sees water drips from its face. */
 	private void fleeScene(ClientGameTestContext context) {
-		try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(true).create()) {
-			prepare(world, "fill 0 99 0 18 99 2 stone", "fill 0 103 0 3 103 2 stone", "setblock 1 102 1 cobweb");
-			world.getServer().runCommand("summon spider 14.5 100 1.5");
-			world.getServer().runOnServer(server -> {
-				TestSpiders.strip(server, ARENA);
-				Spider spider = spider(server);
+		try (TestSingleplayerContext world = prepare(context,
+			"fill 0 99 0 18 99 2 stone", "fill 0 103 0 3 103 2 stone", "setblock 1 102 1 cobweb")) {
+			ClientScenes.summonSpider(world, "14.5 100 1.5", spider -> {
 				((MobAccessor) spider).spiders$goalSelector().addGoal(2, new FleeToHouseGoal(spider));
 				SpiderHouse.add(spider, HOUSE_CELL);
 				spider.setHealth(spider.getMaxHealth() * 0.4F);
-				Pig pig = Objects.requireNonNull(EntityTypes.PIG.create(server.overworld(), EntitySpawnReason.COMMAND));
-				pig.setPos(17.5, 100, 1.5);
-				pig.setNoAi(true);
-				server.overworld().addFreshEntity(pig);
-				spider.setTarget(pig);
+				ClientScenes.addPigTarget(spider, 17.5, 100, 1.5);
 			});
 			world.getServer().runCommand("tp @a 9 101 -8 0 5");
-			showHitboxes(context);
+			ClientScenes.showHitboxes(context);
 			maxParticles = 0;
 			watchingParticles = true;
 			context.waitTicks(10);
@@ -226,14 +202,12 @@ public final class HouseClientTest implements FabricClientGameTest {
 	 * The effect is the one that a fleeing spider has.
 	 */
 	private void sweatScene(ClientGameTestContext context) {
-		try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(true).create()) {
-			prepare(world, "fill 0 99 0 10 99 4 stone");
-			world.getServer().runCommand("summon spider 5.5 100 2.5");
-			world.getServer().runOnServer(server -> TestSpiders.strip(server, ARENA));
+		try (TestSingleplayerContext world = prepare(context, "fill 0 99 0 10 99 4 stone")) {
+			ClientScenes.summonSpider(world, "5.5 100 2.5", spider -> { });
 			// The camera is in front of the spider at the same height as its face and looks toward +Z. The spider
 			// faces -Z.
 			world.getServer().runCommand("tp @a 5.5 100.8 -1.5 0 5");
-			showHitboxes(context);
+			ClientScenes.showHitboxes(context);
 			maxParticles = 0;
 			watchingParticles = true;
 			sweating = true;
@@ -259,28 +233,14 @@ public final class HouseClientTest implements FabricClientGameTest {
 		}
 	}
 
-	private static Spider spider(MinecraftServer server) {
-		return server.overworld().getEntitiesOfClass(Spider.class, ARENA).getFirst();
-	}
-
-	private static void prepare(TestSingleplayerContext world, String... fills) {
-		world.getServer().runCommand("gamemode spectator @a");
-		world.getServer().runCommand("time set noon");
-		world.getServer().runCommand("gamerule spawn_mobs false");
-		world.getServer().runCommand("fill -2 80 -4 20 112 6 air");
-		// A barrier floor under the scene keeps the search small and a spider cannot land on it.
-		world.getServer().runCommand("fill -2 88 -4 20 88 6 barrier");
-		for (String fill : fills) {
-			world.getServer().runCommand(Objects.requireNonNull(fill));
-		}
-	}
-
-	private static void showHitboxes(ClientGameTestContext context) {
-		context.runOnClient(client -> {
-			if (!client.debugEntries.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES)) {
-				client.debugEntries.toggleStatus(DebugScreenEntries.ENTITY_HITBOXES);
-			}
-		});
+	/** Creates an empty scene, then runs the commands that build it. The caller closes the world. */
+	private static TestSingleplayerContext prepare(ClientGameTestContext context, String... fills) {
+		TestSingleplayerContext world = ClientScenes.spectatorWorld(context,
+			"fill -2 80 -4 20 112 6 air",
+			// A barrier floor under the scene keeps the search small and a spider cannot land on it.
+			"fill -2 88 -4 20 88 6 barrier");
+		ClientScenes.run(world, fills);
+		return world;
 	}
 
 	/** Polls the server every 10 ticks until the test passes or the time ends. */

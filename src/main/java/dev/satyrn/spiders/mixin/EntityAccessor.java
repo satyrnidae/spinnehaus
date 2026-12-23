@@ -1,4 +1,4 @@
-// Gives access to the private name data accessors and the step distance of an entity.
+// Gives access to the private name data accessors of an entity.
 package dev.satyrn.spiders.mixin;
 
 import java.util.Optional;
@@ -14,10 +14,6 @@ public interface EntityAccessor {
 	static EntityDataAccessor<Optional<Component>> spiders$customName() {
 		throw new AssertionError();
 	}
-
-	/** The distance at which the entity plays its next step sound. A change means that it played a step. */
-	@Accessor("nextStep")
-	float spiders$nextStep();
 
 	@Accessor("DATA_CUSTOM_NAME_VISIBLE")
 	static EntityDataAccessor<Boolean> spiders$customNameVisible() {

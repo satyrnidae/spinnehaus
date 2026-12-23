@@ -3,7 +3,6 @@
 package dev.satyrn.spiders.gametest;
 
 import java.util.Objects;
-import org.jspecify.annotations.NonNull;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -13,6 +12,7 @@ import net.minecraft.world.entity.animal.bee.Bee;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
+import org.jspecify.annotations.NonNull;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class TargetClientTest implements FabricClientGameTest {
@@ -20,13 +20,13 @@ public final class TargetClientTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(@NonNull ClientGameTestContext context) {
-		try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(true).create()) {
-			world.getServer().runCommand("gamemode survival @a");
-			world.getServer().runCommand("time set midnight");
-			world.getServer().runCommand("gamerule spawn_mobs false");
-			world.getServer().runCommand("fill -2 90 -6 70 110 6 air");
-			world.getServer().runCommand("fill -2 99 -6 70 99 6 stone");
-			world.getServer().runCommand("summon spider 0.5 100 1.5");
+		try (TestSingleplayerContext world = ClientScenes.newWorld(context,
+			"gamemode survival @a",
+			"time set midnight",
+			"gamerule spawn_mobs false",
+			"fill -2 90 -6 70 110 6 air",
+			"fill -2 99 -6 70 99 6 stone",
+			"summon spider 0.5 100 1.5")) {
 			world.getServer().runOnServer(server -> {
 				for (Spider spider : server.overworld().getEntitiesOfClass(Spider.class, ARENA)) {
 					spider.ejectPassengers();

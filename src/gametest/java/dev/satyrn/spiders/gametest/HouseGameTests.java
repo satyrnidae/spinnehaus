@@ -2,9 +2,9 @@
 package dev.satyrn.spiders.gametest;
 
 import dev.satyrn.spiders.SpidersConfig;
+import dev.satyrn.spiders.gametest.mixin.MobPersistenceAccessor;
 import dev.satyrn.spiders.house.HouseRegistry;
 import dev.satyrn.spiders.house.SpiderHouse;
-import dev.satyrn.spiders.mixin.MobAccessor;
 import dev.satyrn.spiders.web.WebDecay;
 import java.util.List;
 import java.util.Objects;
@@ -30,6 +30,8 @@ import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.absolute;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildHouseRoom;
 import static dev.satyrn.spiders.gametest.GameTestSupport.caveSpider;
+import static dev.satyrn.spiders.gametest.GameTestSupport.caveSpiderPair;
+import static dev.satyrn.spiders.gametest.GameTestSupport.copyHouseData;
 import static dev.satyrn.spiders.gametest.GameTestSupport.houseSpider;
 import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
 import static dev.satyrn.spiders.gametest.GameTestSupport.webTarget;
@@ -203,12 +205,10 @@ public class HouseGameTests {
 	/** A shared house stays active when one member dies. Its webs stay after the timeout. */
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void sharedHouseSurvivesOneMember(GameTestHelper helper) {
-		buildHouseRoom(helper);
-		CaveSpider first = caveSpider(helper, 2.5, 0, 2.5);
-		CaveSpider second = caveSpider(helper, 4.5, 0, 2.5);
-		BlockPos cell = absolute(helper, 2, 2, 2);
-		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
-		SpiderHouse.add(first, cell);
+		GameTestSupport.CaveSpiderPair pair = caveSpiderPair(helper);
+		CaveSpider first = pair.first();
+		CaveSpider second = pair.second();
+		BlockPos cell = pair.cell();
 		SpiderHouse.joinShared(helper.getLevel(), second);
 		first.kill(helper.getLevel());
 		HouseRegistry registry = HouseRegistry.get(helper.getLevel());
@@ -474,14 +474,9 @@ public class HouseGameTests {
 	@SuppressWarnings("removal")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void housedSpiderTargetingPlayerBecomesPersistent(GameTestHelper helper) {
-		buildHouseRoom(helper);
-		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
-		((MobAccessor) spider).spiders$setPersistence(false);
-		SpiderHouse.add(spider, absolute(helper, 9, 0, 2));
+		Spider spider = transientHousedSpider(helper);
 		Player player = helper.makeMockServerPlayerInLevel();
-		for (int i = 0; i < 19; i++) {
-			SpiderHouse.noteTarget(spider, player);
-		}
+		noteTargetTimes(spider, player, 19);
 		helper.assertFalse(spider.isPersistenceRequired(), Component.literal("The spider was persistent after 19 ticks"));
 		SpiderHouse.noteTarget(spider, player);
 		helper.assertTrue(spider.isPersistenceRequired(), Component.literal("The spider was not persistent after 20 ticks"));
@@ -492,14 +487,9 @@ public class HouseGameTests {
 	@SuppressWarnings("removal")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void lostPlayerTargetResetsPersistenceCount(GameTestHelper helper) {
-		buildHouseRoom(helper);
-		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
-		((MobAccessor) spider).spiders$setPersistence(false);
-		SpiderHouse.add(spider, absolute(helper, 9, 0, 2));
+		Spider spider = transientHousedSpider(helper);
 		Player player = helper.makeMockServerPlayerInLevel();
-		for (int i = 0; i < 19; i++) {
-			SpiderHouse.noteTarget(spider, player);
-		}
+		noteTargetTimes(spider, player, 19);
 		SpiderHouse.noteTarget(spider, null);
 		SpiderHouse.noteTarget(spider, player);
 		helper.assertFalse(spider.isPersistenceRequired(), Component.literal("The count did not reset"));
@@ -510,13 +500,9 @@ public class HouseGameTests {
 	@SuppressWarnings("removal")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void homelessSpiderStaysNonPersistent(GameTestHelper helper) {
-		buildHouseRoom(helper);
-		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
-		((MobAccessor) spider).spiders$setPersistence(false);
+		Spider spider = transientSpider(helper);
 		Player player = helper.makeMockServerPlayerInLevel();
-		for (int i = 0; i < 40; i++) {
-			SpiderHouse.noteTarget(spider, player);
-		}
+		noteTargetTimes(spider, player, 40);
 		SpiderHouse.noteAttacker(spider, helper.getLevel().damageSources().playerAttack(player));
 		helper.assertFalse(spider.isPersistenceRequired(), Component.literal("A spider without a house was persistent"));
 		helper.succeed();
@@ -526,10 +512,7 @@ public class HouseGameTests {
 	@SuppressWarnings("removal")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void housedSpiderHurtByPlayerBecomesPersistent(GameTestHelper helper) {
-		buildHouseRoom(helper);
-		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
-		((MobAccessor) spider).spiders$setPersistence(false);
-		SpiderHouse.add(spider, absolute(helper, 9, 0, 2));
+		Spider spider = transientHousedSpider(helper);
 		SpiderHouse.noteAttacker(spider, helper.getLevel().damageSources().generic());
 		helper.assertFalse(spider.isPersistenceRequired(), Component.literal("Generic damage made the spider persistent"));
 		Player player = helper.makeMockServerPlayerInLevel();
@@ -544,13 +527,29 @@ public class HouseGameTests {
 		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
 		BlockPos cell = absolute(helper, 9, 0, 2);
 		SpiderHouse.add(spider, cell);
-		TagValueOutput out = TagValueOutput
-			.createWithContext(ProblemReporter.DISCARDING, helper.getLevel().registryAccess());
-		SpiderHouse.save(spider, out);
 		Spider other = idleSpider(helper, 6.5, 0, 2.5);
-		SpiderHouse.load(other, TagValueInput.create(ProblemReporter.DISCARDING,
-			helper.getLevel().registryAccess(), out.buildResult()));
+		copyHouseData(helper, spider, other);
 		helper.assertTrue(SpiderHouse.cells(other).equals(List.of(cell)), Component.literal("The loaded house is " + SpiderHouse.cells(other)));
 		helper.succeed();
+	}
+
+	/** A spider in the house room that can despawn. */
+	private static Spider transientSpider(GameTestHelper helper) {
+		buildHouseRoom(helper);
+		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
+		((MobPersistenceAccessor) spider).spiderstest$setPersistence(false);
+		return spider;
+	}
+
+	private static Spider transientHousedSpider(GameTestHelper helper) {
+		Spider spider = transientSpider(helper);
+		SpiderHouse.add(spider, absolute(helper, 9, 0, 2));
+		return spider;
+	}
+
+	private static void noteTargetTimes(Spider spider, Player player, int times) {
+		for (int i = 0; i < times; i++) {
+			SpiderHouse.noteTarget(spider, player);
+		}
 	}
 }

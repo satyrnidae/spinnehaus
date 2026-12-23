@@ -34,6 +34,7 @@ import static dev.satyrn.spiders.gametest.GameTestSupport.buildFiveBlockGap;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildWebFloor;
 import static dev.satyrn.spiders.gametest.GameTestSupport.hurtSpiderWithHouse;
 import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
+import static dev.satyrn.spiders.gametest.GameTestSupport.spiderHoldingAtHouse;
 import static dev.satyrn.spiders.gametest.GameTestSupport.webTarget;
 
 public class WebThrowGameTests {
@@ -268,10 +269,7 @@ public class WebThrowGameTests {
 
 	@GameTest(maxTicks = 100, structure = ARENA)
 	public void spiderHoldingAtHouseThrowsWebs(GameTestHelper helper) {
-		Spider spider = hurtSpiderWithHouse(helper, 0.8);
-		spider.teleportTo(helper.absoluteVec(new Vec3(12.5, 0, 2.5)).x, helper.absoluteVec(new Vec3(12.5, 0, 2.5)).y,
-			helper.absoluteVec(new Vec3(12.5, 0, 2.5)).z);
-		spider.setTarget(webTarget(helper, 4.5));
+		Spider spider = spiderHoldingAtHouse(helper);
 		((MobAccessor) spider).spiders$goalSelector().addGoal(2, new FleeToHouseGoal(spider));
 		helper.onEachTick(() -> {
 			if (snowballNear(spider)) {
