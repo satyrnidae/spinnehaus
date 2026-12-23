@@ -16,6 +16,11 @@ public interface Climber {
 	/** The brain of the spider. It holds the memory of the house. */
 	Brain<Spider> spiders$brain();
 
+	/** Returns the climb state of an entity that is a climber. */
+	static ClimbState stateOf(Entity climber) {
+		return ((Climber) climber).spiders$state();
+	}
+
 	void spiders$setBrain(Brain<Spider> brain);
 
 	default ClimbRules spiders$rules() {

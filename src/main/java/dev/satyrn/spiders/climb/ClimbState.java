@@ -3,8 +3,8 @@
 package dev.satyrn.spiders.climb;
 
 import net.minecraft.core.Direction;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 
 public final class ClimbState {
 	public static final Vec3 UP = new Vec3(0, 1, 0);
@@ -40,7 +40,6 @@ public final class ClimbState {
 
 	public Vec3 jumpDirection;
 
-	public Vec3 preMovePosition;
 	public double preMoveY;
 
 	/** The jump pose, 0 to 1. At 1 the front of the mob is tilted up by the jump pitch. */
@@ -89,29 +88,5 @@ public final class ClimbState {
 	/** True if the spider hangs on a ceiling. A vanilla client then draws it upside down. */
 	public boolean isOnCeiling() {
 		return this.attachmentNormal.y < -0.5;
-	}
-
-	public Vec3 normalAt(float partialTicks) {
-		return this.prevAttachmentNormal.add(this.attachmentNormal.subtract(this.prevAttachmentNormal).scale(partialTicks));
-	}
-
-	public float attachmentOffset(Direction.Axis axis, float partialTicks) {
-		double prev;
-		double cur;
-		switch (axis) {
-			case X -> {
-				prev = this.prevAttachmentOffsetX;
-				cur = this.attachmentOffsetX;
-			}
-			case Y -> {
-				prev = this.prevAttachmentOffsetY;
-				cur = this.attachmentOffsetY;
-			}
-			default -> {
-				prev = this.prevAttachmentOffsetZ;
-				cur = this.attachmentOffsetZ;
-			}
-		}
-		return (float) (prev + (cur - prev) * partialTicks);
 	}
 }

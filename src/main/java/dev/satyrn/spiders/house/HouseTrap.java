@@ -1,4 +1,5 @@
-// The trap of a spider house. A mob with its eyes in a web of an active house is slowed, held by Weaving and suffocated.
+// The trap of a spider house. A mob with its eyes in a web of an active house is slowed, held by Weaving and
+// suffocated.
 // The longer a mob stays in the web, the weaker it gets: Weakness rises every two seconds up to level III, and Mining
 // Fatigue rises on the seconds between, up to level III. A mob that dies of this damage counts as a kill of the house.
 // The kills give the spider a buff.
@@ -9,6 +10,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -16,9 +18,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.spider.Spider;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 
@@ -40,13 +42,15 @@ public final class HouseTrap {
 	}
 
 	/** Runs the trap of each active house of the level. The caller runs this in each tick. */
+	@SuppressWarnings("deprecation")
 	public static void tick(ServerLevel level) {
 		HouseRegistry registry = HouseRegistry.get(level);
 		// Members of a shared house have the same cells. The trap runs once for each set of cells.
 		Set<List<BlockPos>> done = new HashSet<>();
 		Map<UUID, Held> previous = TRAPPED.getOrDefault(level, Map.of());
 		Map<UUID, Held> current = new HashMap<>();
-		for (HouseRegistry.Entry entry : registry.activeHouses(level::hasChunkAt)) {
+		for (HouseRegistry.Entry entry
+			: registry.activeHouses(cell -> level.hasChunkAt(Objects.requireNonNull(cell)))) {
 			if (!done.add(entry.cells())) {
 				continue;
 			}
@@ -56,10 +60,10 @@ public final class HouseTrap {
 	}
 
 	/**
-	 * Called when a living entity dies. If a spider of a house kills a mob that the house holds in its web, the kill counts
-	 * for the house, as if the web had killed it.
+	 * Called when a living entity dies. If a spider of a house kills a mob that the house holds in its web, the kill
+	 * counts for the house, as if the web had killed it.
 	 */
-	public static void creditKill(ServerLevel level, LivingEntity victim, net.minecraft.world.entity.Entity killer) {
+	public static void creditKill(ServerLevel level, LivingEntity victim, Entity killer) {
 		if (!(killer instanceof Spider)) {
 			return;
 		}
@@ -75,7 +79,9 @@ public final class HouseTrap {
 		return Math.min(MAX_DEBUFF_LEVEL, ticks / STEP_TICKS + 1);
 	}
 
-	/** Returns the level of Mining Fatigue after the ticks in the web: 1 at one second, then one more every two seconds. */
+	/**
+	 * Returns the level of Mining Fatigue after the ticks in the web: 1 at one second, then one more every two seconds.
+	 */
 	static int fatigueLevel(int ticks) {
 		return Math.min(MAX_DEBUFF_LEVEL, (ticks + STEP_TICKS / 2) / STEP_TICKS);
 	}
@@ -84,11 +90,8 @@ public final class HouseTrap {
 	private static void tickHouse(ServerLevel level, HouseRegistry registry, UUID owner, List<BlockPos> cells,
 		Map<UUID, Held> previous, Map<UUID, Held> current) {
 		Set<BlockPos> set = new HashSet<>(cells);
-		AABB area = null;
-		for (BlockPos cell : cells) {
-			AABB box = new AABB(cell);
-			area = area == null ? box : area.minmax(box);
-		}
+		// An active house has at least one cell, so it has bounds.
+		AABB area = Objects.requireNonNull(HouseBounds.of(cells));
 		for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, area.inflate(2.0))) {
 			if (!isTrapped(level, set, victim)) {
 				continue;
@@ -105,7 +108,7 @@ public final class HouseTrap {
 		if (!entity.isAlive() || entity instanceof Spider) {
 			return false;
 		}
-		if (entity instanceof Player player && (player.isCreative() || player.isSpectator())) {
+		if (SpiderHouse.isUntouchable(entity)) {
 			return false;
 		}
 		BlockPos eyes = BlockPos.containing(entity.getEyePosition());

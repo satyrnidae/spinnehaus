@@ -5,20 +5,21 @@ package dev.satyrn.spiders.gametest;
 
 import dev.satyrn.spiders.client.ClientClimbStore;
 import dev.satyrn.spiders.client.ClimbRenderData;
-import dev.satyrn.spiders.client.PathDebugRenderer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.phys.AABB;
 import org.joml.Vector3f;
+import org.jspecify.annotations.NonNull;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class DiagonalClientTest implements FabricClientGameTest {
-	private static final AABB ARENA = new AABB(-40, 90, -40, 40, 130, 40);
+	private static final @NonNull AABB ARENA = new AABB(-40, 90, -40, 40, 130, 40);
 	private static final double START = 0.5;
 	private static final double END = 5.5;
 	private static volatile boolean navigating;
@@ -28,17 +29,18 @@ public final class DiagonalClientTest implements FabricClientGameTest {
 	private static Vector3f lastHeading;
 
 	@Override
-	public void runTest(ClientGameTestContext context) {
+	public void runTest(@NonNull ClientGameTestContext context) {
 		maxDiagonalSteps = 0;
 		maxOffLine = 0.0;
 		maxHeadingJump = 0.0F;
 		lastHeading = null;
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			if (!navigating || client.level == null) {
+			ClientLevel level = client.level;
+			if (!navigating || level == null) {
 				return;
 			}
-			maxDiagonalSteps = Math.max(maxDiagonalSteps, PathDebugRenderer.diagonalSteps());
-			for (Spider spider : client.level.getEntitiesOfClass(Spider.class, ARENA)) {
+			maxDiagonalSteps = Math.max(maxDiagonalSteps, PathSteps.diagonal());
+			for (Spider spider : level.getEntitiesOfClass(Spider.class, ARENA)) {
 				// The distance from the line between the start and the target.
 				maxOffLine = Math.max(maxOffLine, Math.abs((spider.getX() - START) - (spider.getZ() - START)) / Math.sqrt(2.0));
 				ClimbRenderData data = ClientClimbStore.get(spider.getId(), 1.0F);
@@ -87,7 +89,9 @@ public final class DiagonalClientTest implements FabricClientGameTest {
 			if (maxDiagonalSteps < 1) {
 				throw new AssertionError("The client received no path with a diagonal step");
 			}
-			if (maxHeadingJump > 50.0F) {
+			// The spider spawns with a heading along an axis. In its first tick of the walk, it turns 45 degrees onto
+			// the diagonal. The body tilt adds a small angle, and the measured jump is 45.03 degrees.
+			if (maxHeadingJump > 45.5F) {
 				throw new AssertionError("The rendered heading jumped " + maxHeadingJump + " degrees in one tick");
 			}
 		}

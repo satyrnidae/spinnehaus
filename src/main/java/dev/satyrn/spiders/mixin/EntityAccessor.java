@@ -1,8 +1,7 @@
-// Gives access to the private name data accessors of an entity.
+// Gives access to the private name data accessors and the step distance of an entity.
 package dev.satyrn.spiders.mixin;
 
 import java.util.Optional;
-
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.world.entity.Entity;

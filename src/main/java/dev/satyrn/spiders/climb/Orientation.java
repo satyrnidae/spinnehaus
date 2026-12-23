@@ -2,6 +2,7 @@
 // Ported from Spiders 2.0 by TheCyberBrick (LGPL 2.1).
 package dev.satyrn.spiders.climb;
 
+import java.util.Objects;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
@@ -46,14 +47,15 @@ public final class Orientation {
 
 		float pitch = (float) Math.toDegrees(Math.atan2(Mth.sqrt(componentX * componentX + componentZ * componentZ), componentY));
 
-		double flip = Math.toRadians(Math.signum(0.5f - componentY - componentZ - componentX) * yaw);
+		double flip = Math.toRadians(flip(componentZ, componentY, componentX, yaw));
 		double[][] m = mul(mul(rotY(Math.toRadians(yaw)), rotX(Math.toRadians(pitch))), rotY(flip));
 		return new Orientation(attachmentNormal, apply(m, 0, 0, -1), apply(m, 0, 1, 0), apply(m, 1, 0, 0),
 			componentZ, componentY, componentX, yaw, pitch);
 	}
 
-	public Vec3 getGlobal(Vec3 local) {
-		return this.localX.scale(local.x).add(this.localY.scale(local.y)).add(this.localZ.scale(local.z));
+	/** Returns the extra turn about the up axis in degrees. The client and the server must use the same value. */
+	public static float flip(float componentZ, float componentY, float componentX, float yaw) {
+		return Math.signum(0.5f - componentY - componentZ - componentX) * yaw;
 	}
 
 	public Vec3 getGlobal(float yaw, float pitch) {
@@ -65,6 +67,7 @@ public final class Orientation {
 	}
 
 	public Vec3 getLocal(Vec3 global) {
+		Objects.requireNonNull(global);
 		return new Vec3(this.localX.dot(global), this.localY.dot(global), this.localZ.dot(global));
 	}
 

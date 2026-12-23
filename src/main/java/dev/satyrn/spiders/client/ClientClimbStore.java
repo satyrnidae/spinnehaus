@@ -1,16 +1,16 @@
 // Client store of the climb state that the server sent. It interpolates the state between two ticks.
 package dev.satyrn.spiders.client;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import dev.satyrn.spiders.climb.ClimbPhysics;
 import dev.satyrn.spiders.climb.Orientation;
 import dev.satyrn.spiders.net.ClimbStatePayload;
 import dev.satyrn.spiders.path.JumpModel;
-import org.jspecify.annotations.Nullable;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 public final class ClientClimbStore {
 	private static final Map<Integer, Entry> ENTRIES = new HashMap<>();
@@ -36,7 +36,7 @@ public final class ClientClimbStore {
 	 * yaw of the body. The orientation changes its frame at one point of a turn, and the server changes the local
 	 * yaw at the same time. The result stays continuous in world space when both come from the same tick.
 	 */
-	public static Quaternionf rotation(Vec3 normal, float bodyYaw) {
+	public static @NonNull Quaternionf rotation(Vec3 normal, float bodyYaw) {
 		return rotation(normal, bodyYaw, 0.0F);
 	}
 
@@ -44,9 +44,9 @@ public final class ClientClimbStore {
 	 * Returns the model rotation with a jump pose. The pose is 0 to 1. At 1 the front of the model is tilted up by the
 	 * jump pitch, about the axis across the body.
 	 */
-	public static Quaternionf rotation(Vec3 normal, float bodyYaw, float jumpPose) {
+	public static @NonNull Quaternionf rotation(Vec3 normal, float bodyYaw, float jumpPose) {
 		Orientation o = Orientation.fromNormal(normal);
-		float flip = (float) Math.signum(0.5f - o.componentY - o.componentZ - o.componentX) * o.yaw;
+		float flip = Orientation.flip(o.componentZ, o.componentY, o.componentX, o.yaw);
 		return new Quaternionf().rotateY((float) Math.toRadians(o.yaw)).rotateX((float) Math.toRadians(o.pitch))
 			.rotateY((float) Math.toRadians(flip)).rotateY((float) Math.toRadians(180.0F - bodyYaw))
 			// The model front is at -Z in model space. A positive rotation about X lifts that front.

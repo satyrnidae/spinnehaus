@@ -2,13 +2,13 @@
 // A client flips an entity with the custom name "Dinnerbone". The server keeps the real name.
 package dev.satyrn.spiders.net;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.function.IntFunction;
-
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.mixin.EntityAccessor;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.IntFunction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -16,6 +16,7 @@ import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.syncher.SynchedEntityData.DataValue;
 import net.minecraft.world.entity.Entity;
+import org.jspecify.annotations.NonNull;
 
 public final class NameRewrite {
 	public static final String FLIP_NAME = "Dinnerbone";
@@ -54,11 +55,11 @@ public final class NameRewrite {
 		int visibleId = EntityAccessor.spiders$customNameVisible().id();
 		for (DataValue<?> item : packet.packedItems()) {
 			if (item.id() == nameId) {
-				items.add(DataValue.create(EntityAccessor.spiders$customName(),
-					Optional.of(Component.literal(FLIP_NAME))));
+				items.add(DataValue.create(Objects.requireNonNull(EntityAccessor.spiders$customName()),
+					Optional.<Component>of(Component.literal(FLIP_NAME))));
 				changed = true;
 			} else if (item.id() == visibleId) {
-				items.add(DataValue.create(EntityAccessor.spiders$customNameVisible(), false));
+				items.add(DataValue.create(Objects.requireNonNull(EntityAccessor.spiders$customNameVisible()), false));
 				changed = true;
 			} else {
 				items.add(item);
@@ -68,10 +69,12 @@ public final class NameRewrite {
 	}
 
 	/** Builds a packet with the real name data. The send path rewrites it if the spider is on a ceiling. */
-	public static ClientboundSetEntityDataPacket nameData(Entity entity) {
+	public static @NonNull ClientboundSetEntityDataPacket nameData(Entity entity) {
 		List<DataValue<?>> items = new ArrayList<>();
-		items.add(DataValue.create(EntityAccessor.spiders$customName(), Optional.ofNullable(entity.getCustomName())));
-		items.add(DataValue.create(EntityAccessor.spiders$customNameVisible(), entity.isCustomNameVisible()));
+		items.add(DataValue.create(Objects.requireNonNull(EntityAccessor.spiders$customName()),
+			Optional.ofNullable(entity.getCustomName())));
+		items.add(DataValue.create(Objects.requireNonNull(EntityAccessor.spiders$customNameVisible()),
+			entity.isCustomNameVisible()));
 		return new ClientboundSetEntityDataPacket(entity.getId(), items);
 	}
 }

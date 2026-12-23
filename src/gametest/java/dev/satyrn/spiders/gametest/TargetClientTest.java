@@ -2,22 +2,24 @@
 // The spider must switch to the player, its preferred food. The test uses the real player of the client.
 package dev.satyrn.spiders.gametest;
 
+import java.util.Objects;
+import org.jspecify.annotations.NonNull;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.animal.bee.Bee;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.entity.EntitySpawnReason;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class TargetClientTest implements FabricClientGameTest {
-	private static final AABB ARENA = new AABB(-10, 90, -10, 80, 130, 10);
+	private static final @NonNull AABB ARENA =new AABB(-10, 90, -10, 80, 130, 10);
 
 	@Override
-	public void runTest(ClientGameTestContext context) {
+	public void runTest(@NonNull ClientGameTestContext context) {
 		try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(true).create()) {
 			world.getServer().runCommand("gamemode survival @a");
 			world.getServer().runCommand("time set midnight");
@@ -30,7 +32,7 @@ public final class TargetClientTest implements FabricClientGameTest {
 					spider.ejectPassengers();
 					TestSpiders.resetScale(spider);
 				}
-				Bee bee = EntityTypes.BEE.create(server.overworld(), EntitySpawnReason.COMMAND);
+				Bee bee = Objects.requireNonNull(EntityTypes.BEE.create(server.overworld(), EntitySpawnReason.COMMAND));
 				bee.setPos(8.5, 100.0, 1.5);
 				bee.setNoAi(true);
 				bee.setNoGravity(true);
@@ -41,8 +43,8 @@ public final class TargetClientTest implements FabricClientGameTest {
 			boolean[] bee = { false };
 			for (int i = 0; i < 20 && !bee[0]; i++) {
 				context.waitTicks(10);
-				world.getServer().runOnServer(server -> bee[0] = server.overworld().getEntitiesOfClass(Spider.class, ARENA)
-					.getFirst().getTarget() instanceof Bee);
+				world.getServer().runOnServer(server -> bee[0] = Objects.requireNonNull(
+					server.overworld().getEntitiesOfClass(Spider.class, ARENA).getFirst()).getTarget() instanceof Bee);
 			}
 			if (!bee[0]) {
 				throw new AssertionError("The spider did not target the bee");
@@ -51,8 +53,9 @@ public final class TargetClientTest implements FabricClientGameTest {
 			boolean[] player = { false };
 			for (int i = 0; i < 20 && !player[0]; i++) {
 				context.waitTicks(10);
-				world.getServer().runOnServer(server -> player[0] = server.overworld().getEntitiesOfClass(Spider.class, ARENA)
-					.getFirst().getTarget() instanceof Player);
+				world.getServer().runOnServer(server -> player[0] = Objects.requireNonNull(
+					server.overworld().getEntitiesOfClass(Spider.class, ARENA).getFirst()).getTarget()
+						instanceof Player);
 			}
 			if (!player[0]) {
 				throw new AssertionError("The spider kept the bee as its target and did not switch to the player");

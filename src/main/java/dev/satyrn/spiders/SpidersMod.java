@@ -1,27 +1,35 @@
 // Entry point of the Spiders Fabric mod.
 package dev.satyrn.spiders;
 
+import dev.satyrn.spiders.house.HouseRegistry;
+import dev.satyrn.spiders.house.HouseTrap;
+import dev.satyrn.spiders.house.SpiderHouse;
 import dev.satyrn.spiders.net.ClimbStatePayload;
 import dev.satyrn.spiders.net.HouseDebugPayload;
 import dev.satyrn.spiders.net.PathDebugPayload;
 import dev.satyrn.spiders.net.PathDebugRequest;
 import dev.satyrn.spiders.net.PathDebugSync;
+import dev.satyrn.spiders.web.WebDecay;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import dev.satyrn.spiders.house.HouseRegistry;
-import dev.satyrn.spiders.house.HouseTrap;
-import dev.satyrn.spiders.house.SpiderHouse;
-import dev.satyrn.spiders.web.WebDecay;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
+import org.jspecify.annotations.NonNull;
 
 public class SpidersMod implements ModInitializer {
 	/** The time in ticks between two checks for expired houses. */
 	private static final int EXPIRE_INTERVAL = 200;
+	public static final String MOD_ID = "spiders";
+
+	/** Returns the identifier with the given path in the namespace of the mod. */
+	public static @NonNull Identifier id(@NonNull String path) {
+		return Identifier.fromNamespaceAndPath(MOD_ID, path);
+	}
 
 	@Override
 	public void onInitialize() {

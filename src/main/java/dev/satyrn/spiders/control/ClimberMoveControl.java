@@ -6,6 +6,7 @@ import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.climb.ClimbState;
 import dev.satyrn.spiders.climb.Orientation;
 import dev.satyrn.spiders.path.SurfaceSteering;
+import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -15,9 +16,11 @@ import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> implements SurfaceSteering {
+public class ClimberMoveControl<T extends @NonNull Mob & @NonNull Climber> extends MoveControl<T>
+	implements SurfaceSteering {
 	/** The distance to the target in blocks below which the mob does not turn. */
 	private static final double TURN_DEAD_ZONE = 0.1D;
 
@@ -56,13 +59,6 @@ public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> 
 
 		if (this.operation == Operation.STRAFE) {
 			this.operation = Operation.WAIT;
-			float forward = this.strafeForwards;
-			float strafe = this.strafeRight;
-			float moveSpeed = Mth.sqrt(forward * forward + strafe * strafe);
-			if (moveSpeed < 1.0F) {
-				moveSpeed = 1.0F;
-			}
-			moveSpeed = (float) speed / moveSpeed;
 			this.mob.setSpeed((float) speed);
 			this.mob.setZza(this.strafeForwards);
 			this.mob.setXxa(this.strafeRight);
@@ -89,7 +85,8 @@ public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> 
 		if (this.turnsOntoSide(state.groundSide, mainDir, mainDistance)) {
 			double across = acrossSqr(offset, mainDir);
 			if (across < 0.707f) {
-				offset = offset.subtract(this.side.getStepX() * 0.2f, this.side.getStepY() * 0.2f, this.side.getStepZ() * 0.2f);
+				Direction side = Objects.requireNonNull(this.side);
+				offset = offset.subtract(side.getStepX() * 0.2f, side.getStepY() * 0.2f, side.getStepZ() * 0.2f);
 				if (across < 0.1f) {
 					jumpDir = new Vec3(mainDir.getStepX(), mainDir.getStepY(), mainDir.getStepZ());
 				}
@@ -127,8 +124,8 @@ public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> 
 			case UP -> this.mob.getBbHeight();
 			default -> this.mob.getBbWidth() * 0.5f;
 		};
-		return this.side != null && mainDistance > reach - 0.05f && ground != this.side
-			&& ground.getAxis() != this.side.getAxis();
+		Direction side = this.side;
+		return side != null && mainDistance > reach - 0.05f && ground != side && ground.getAxis() != side.getAxis();
 	}
 
 	/** Returns the squared length of the part of the offset that is across the direction. */
@@ -139,7 +136,7 @@ public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> 
 		return x * x + y * y + z * z;
 	}
 
-	private void turnToward(Orientation orientation, Vec3 targetDir, double targetDist) {
+	private void turnToward(Orientation orientation, @NonNull Vec3 targetDir, double targetDist) {
 		float rx = (float) orientation.localZ.dot(targetDir);
 		float ry = (float) orientation.localX.dot(targetDir);
 		// Near the target the direction is noise, and it can point backward. The mob keeps its yaw then.
@@ -150,11 +147,12 @@ public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> 
 
 	/** Returns the direction of the jump that the mob needs to reach the target, or null. */
 	private @Nullable Vec3 jumpDirection(ClimbState state, Vec3 offset, double targetDist, double mainDistance) {
-		if (this.side == null) {
+		Direction side = this.side;
+		if (side == null) {
 			return null;
 		}
-		if (targetDist < 0.1D && state.groundSide == this.side.getOpposite()) {
-			return new Vec3(this.side.getStepX(), this.side.getStepY(), this.side.getStepZ());
+		if (targetDist < 0.1D && state.groundSide == side.getOpposite()) {
+			return new Vec3(side.getStepX(), side.getStepY(), side.getStepZ());
 		}
 		boolean upright = Math.abs(state.groundDirection.y) > 0.5f;
 		if (upright && !this.canAttachToward(offset) && this.wantedY > this.mob.getY() + 0.1f
@@ -184,31 +182,33 @@ public class ClimberMoveControl<T extends Mob & Climber> extends MoveControl<T> 
 	}
 
 	/** Offset toward the path side, if the mob is above that side of the path block. */
-	private Vec3 sideOffset() {
-		VoxelShape shape = this.mob.level().getBlockState(this.block).getCollisionShape(this.mob.level(), this.block);
+	private @NonNull Vec3 sideOffset() {
+		BlockPos block = Objects.requireNonNull(this.block);
+		Direction side = Objects.requireNonNull(this.side);
+		VoxelShape shape = this.mob.level().getBlockState(block).getCollisionShape(this.mob.level(), block);
 		AABB aabb = this.mob.getBoundingBox();
-		Direction.Axis axis = this.side.getAxis();
-		int sign = this.side.getAxisDirection().getStep();
+		Direction.Axis axis = side.getAxis();
+		int sign = side.getAxisDirection().getStep();
 
 		if (!clearsFace(shape, aabb, 0.0)) {
 			return Vec3.ZERO;
 		}
 		// If the mob is on the path side block, apply the offset only above that side of the shape
-		if (aabb.intersects(new AABB(this.block.relative(this.side.getOpposite())))) {
-			double allowed = shape.collide(axis, aabb.move(-this.block.getX(), -this.block.getY(), -this.block.getZ()),
-				sign * 0.5f);
+		if (aabb.intersects(new AABB(block.relative(side.getOpposite())))) {
+			double allowed = shape.collide(axis, aabb.move(-block.getX(), -block.getY(), -block.getZ()), sign * 0.5f);
 			if (!clearsFace(shape, aabb, allowed)) {
 				return Vec3.ZERO;
 			}
 		}
-		return new Vec3(this.side.getStepX() * 0.1D, this.side.getStepY() * 0.1D, this.side.getStepZ() * 0.1D);
+		return new Vec3(side.getStepX() * 0.1D, side.getStepY() * 0.1D, side.getStepZ() * 0.1D);
 	}
 
 	/** True if the box, moved along the path side axis, is still in front of the face that the path side points at. */
 	private boolean clearsFace(VoxelShape shape, AABB aabb, double move) {
-		Direction.Axis axis = this.side.getAxis();
-		double origin = this.block.get(axis);
-		if (this.side.getAxisDirection() == Direction.AxisDirection.NEGATIVE) {
+		Direction side = Objects.requireNonNull(this.side);
+		Direction.Axis axis = side.getAxis();
+		double origin = Objects.requireNonNull(this.block).get(axis);
+		if (side.getAxisDirection() == Direction.AxisDirection.NEGATIVE) {
 			return aabb.min(axis) + move >= origin + shape.max(axis) - 0.01D;
 		}
 		return aabb.max(axis) + move <= origin + shape.min(axis) + 0.01D;

@@ -5,9 +5,10 @@ package dev.satyrn.spiders.house;
 
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.SpidersConfig;
-import java.util.EnumSet;
-import net.minecraft.core.BlockPos;
 import dev.satyrn.spiders.web.SpiderWebs;
+import java.util.EnumSet;
+import java.util.Objects;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -27,17 +28,17 @@ public class FleeToHouseGoal extends Goal {
 
 	public FleeToHouseGoal(Spider spider) {
 		this.spider = spider;
-		this.setFlags(EnumSet.of(Flag.MOVE));
+		this.setFlags(Objects.requireNonNull(EnumSet.of(Flag.MOVE)));
 	}
 
 	@Override
 	public boolean canUse() {
 		if (!SpidersConfig.house.enabled || !this.spider.isAlive() || this.spider.isVehicle()
-			|| ((Climber) this.spider).spiders$state().behavior.spawnerSpawned || SpiderHouse.nearest(this.spider) == null) {
+			|| Climber.stateOf(this.spider).behavior.spawnerSpawned || SpiderHouse.nearest(this.spider) == null) {
 			return false;
 		}
 		if (!SpiderHouse.isAtHome(this.spider)) {
-			double part = ((Climber) this.spider).spiders$state().behavior.emboldened
+			double part = Climber.stateOf(this.spider).behavior.emboldened
 				? SpidersConfig.house.emboldenedFleeHealth : SpidersConfig.house.fleeHealth;
 			return this.spider.getHealth() <= this.spider.getMaxHealth() * part;
 		}
@@ -45,9 +46,9 @@ public class FleeToHouseGoal extends Goal {
 	}
 
 	/**
-	 * Returns true if the spider at its house hides there. It hides until it is fully healed. It does not hide if the target
-	 * is in melee distance of the center of the house. A webbed target is a smaller threat, so the spider leaves to fight
-	 * it at a lower health.
+	 * Returns true if the spider at its house hides there. It hides until it is fully healed. It does not hide if the
+	 * target is in melee distance of the center of the house. A webbed target is a smaller threat, so the spider leaves
+	 * to fight it at a lower health.
 	 */
 	private boolean holding() {
 		LivingEntity target = this.spider.getTarget();
@@ -68,7 +69,7 @@ public class FleeToHouseGoal extends Goal {
 
 	@Override
 	public void start() {
-		((Climber) this.spider).spiders$state().behavior.fleeing = true;
+		Climber.stateOf(this.spider).behavior.fleeing = true;
 		this.run();
 	}
 
@@ -89,7 +90,7 @@ public class FleeToHouseGoal extends Goal {
 			BlockPos center = SpiderHouse.center(this.spider);
 			if (center != null && this.spider.getNavigation().isDone()
 				&& this.spider.position().distanceToSqr(Vec3.atCenterOf(center)) > HIDE_DISTANCE * HIDE_DISTANCE) {
-				this.spider.getNavigation().moveTo(center.getX() + 0.5, center.getY(), center.getZ() + 0.5, 1.0);
+				SpiderHouse.walkTo(this.spider, center, 1.0);
 			}
 			if (this.spider.getTarget() != null) {
 				SpiderWebs.tryThrow(this.spider, this.spider.getTarget());
@@ -106,17 +107,17 @@ public class FleeToHouseGoal extends Goal {
 	private void run() {
 		BlockPos cell = SpiderHouse.nearest(this.spider);
 		if (cell != null && !SpiderHouse.isAtHome(this.spider)) {
-			this.spider.getNavigation().moveTo(cell.getX() + 0.5, cell.getY(), cell.getZ() + 0.5, 1.2);
+			SpiderHouse.walkTo(this.spider, cell, 1.2);
 		}
 	}
 
 	@Override
 	public void stop() {
 		this.spider.getNavigation().stop();
-		((Climber) this.spider).spiders$state().behavior.fleeing = false;
+		Climber.stateOf(this.spider).behavior.fleeing = false;
 		if (SpiderHouse.isAtHome(this.spider) && this.spider.isAlive()) {
 			// The spider stops at home: it leaves to fight. It is bolder until it is healed.
-			((Climber) this.spider).spiders$state().behavior.emboldened = true;
+			Climber.stateOf(this.spider).behavior.emboldened = true;
 		}
 	}
 }

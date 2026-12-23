@@ -2,8 +2,11 @@
 package dev.satyrn.spiders.net;
 
 import dev.satyrn.spiders.climb.ClimbState;
+import java.util.Objects;
+import java.util.function.Predicate;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
 
@@ -17,7 +20,7 @@ public final class ClimbSync {
 
 	/** True if the player has the mod and can use the payload. */
 	public static boolean hasMod(ServerPlayer player) {
-		return ServerPlayNetworking.canSend(player, ClimbStatePayload.TYPE);
+		return ServerPlayNetworking.canSend(Objects.requireNonNull(player), ClimbStatePayload.TYPE);
 	}
 
 	public static ClimbStatePayload payload(Mob mob, ClimbState s) {
@@ -28,7 +31,7 @@ public final class ClimbSync {
 
 	/** Sends the state if it changed or if a refresh is due. */
 	public static void sync(Mob mob, ClimbState s) {
-		boolean changed = s.attachmentNormal.distanceToSqr(s.sent.normal) > EPSILON
+		boolean changed = s.attachmentNormal.distanceToSqr(Objects.requireNonNull(s.sent.normal)) > EPSILON
 			|| Math.abs(s.attachmentOffsetX - s.sent.offsetX) > EPSILON
 			|| Math.abs(s.attachmentOffsetY - s.sent.offsetY) > EPSILON
 			|| Math.abs(s.attachmentOffsetZ - s.sent.offsetZ) > EPSILON
@@ -43,9 +46,15 @@ public final class ClimbSync {
 		s.sent.offsetZ = s.attachmentOffsetZ;
 		s.sent.bodyYaw = mob.yBodyRot;
 		s.sent.jumpPose = s.jumpPose;
-		ClimbStatePayload payload = payload(mob, s);
-		for (ServerPlayer player : PlayerLookup.tracking(mob)) {
-			if (hasMod(player)) {
+		sendToTrackers(mob, ClimbSync::hasMod, payload(mob, s));
+	}
+
+	/** Sends the payload to each player that tracks the mob and passes the test. */
+	static void sendToTrackers(Mob mob, Predicate<ServerPlayer> wanted, CustomPacketPayload payload) {
+		Objects.requireNonNull(payload);
+		for (ServerPlayer player : PlayerLookup.tracking(Objects.requireNonNull(mob))) {
+			Objects.requireNonNull(player);
+			if (wanted.test(player)) {
 				ServerPlayNetworking.send(player, payload);
 			}
 		}

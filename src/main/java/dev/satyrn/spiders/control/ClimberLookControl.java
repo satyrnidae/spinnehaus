@@ -2,13 +2,14 @@
 // Ported from ClimberLookController in Spiders 2.0 by TheCyberBrick (LGPL 2.1).
 package dev.satyrn.spiders.control;
 
-import java.util.Optional;
-
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.path.JumpModel;
+import java.util.Objects;
+import java.util.Optional;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.control.LookControl;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.NonNull;
 
 public class ClimberLookControl extends LookControl {
 	private final Climber climber;
@@ -24,13 +25,13 @@ public class ClimberLookControl extends LookControl {
 	}
 
 	@Override
-	protected Optional<Float> getXRotD() {
+	protected @NonNull Optional<Float> getXRotD() {
 		// In a jump the mob looks up by the jump pitch, whatever it looks at.
 		float pose = this.climber.spiders$state().jumpPose;
 		if (pose > 0.0F) {
-			return Optional.of(-JumpModel.JUMP_PITCH * pose);
+			return Objects.requireNonNull(Optional.of(-JumpModel.JUMP_PITCH * pose));
 		}
-		return Optional.of(this.localRotation()[1]);
+		return Objects.requireNonNull(Optional.of(this.localRotation()[1]));
 	}
 
 	@Override
@@ -40,7 +41,7 @@ public class ClimberLookControl extends LookControl {
 	}
 
 	@Override
-	protected Optional<Float> getYRotD() {
-		return Optional.of(this.localRotation()[0]);
+	protected @NonNull Optional<Float> getYRotD() {
+		return Objects.requireNonNull(Optional.of(this.localRotation()[0]));
 	}
 }

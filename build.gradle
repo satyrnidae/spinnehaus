@@ -25,6 +25,16 @@ loom {
 	}
 }
 
+// The server game test world keeps its clock between runs, and clearRunDirectory deletes only the client folder.
+// This task deletes the server world, so that each run of the server game tests starts at the same time of day.
+def deleteServerGameTestWorld = tasks.register("deleteServerGameTestWorld", Delete) {
+	delete layout.buildDirectory.dir("run/gameTest/world")
+}
+
+tasks.matching { it.name == "runGameTest" }.configureEach {
+	dependsOn deleteServerGameTestWorld
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"

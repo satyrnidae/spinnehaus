@@ -2,8 +2,15 @@
 package dev.satyrn.spiders.web;
 
 import dev.satyrn.spiders.Climber;
+import dev.satyrn.spiders.Difficulties;
 import dev.satyrn.spiders.SpidersConfig;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Random;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.Difficulty;
@@ -23,11 +30,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Random;
-import net.minecraft.core.Direction;
 
 public final class SpiderWebs {
 	/** The largest number of cobwebs that a web on an entity places. */
@@ -36,7 +38,10 @@ public final class SpiderWebs {
 	private SpiderWebs() {
 	}
 
-	/** Returns true if the mob may throw a web. A cave spider and a spider with a rider never throw. A spider at its house may throw. */
+	/**
+	 * Returns true if the mob may throw a web. A cave spider and a spider with a rider never throw. A spider at its
+	 * house may throw.
+	 */
 	public static boolean canThrow(Mob mob) {
 		return SpidersConfig.webThrow.enabled && mob instanceof Climber && !(mob instanceof CaveSpider) && !mob.isVehicle()
 			&& mob.isAlive() && !mob.level().isClientSide();
@@ -47,18 +52,21 @@ public final class SpiderWebs {
 		AABB box = target.getBoundingBox().deflate(1.0E-3);
 		for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY, box.minZ),
 			BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
-			if (target.level().getBlockState(pos).is(Blocks.COBWEB)) {
+			if (target.level().getBlockState(Objects.requireNonNull(pos)).is(Blocks.COBWEB)) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	/** Returns true if the mob may throw at the target now: the cooldown is over and the target is in range and in view. */
+	/**
+	 * Returns true if the mob may throw at the target now: the cooldown is over and the target is in range and in view.
+	 */
 	public static boolean ready(Mob mob, LivingEntity target) {
-		if (!canThrow(mob) || mob.tickCount < ((Climber) mob).spiders$state().behavior.nextWebTick) {
+		if (!canThrow(mob) || mob.tickCount < Climber.stateOf(mob).behavior.nextWebTick) {
 			return false;
 		}
+		Objects.requireNonNull(target);
 		double range = SpidersConfig.webThrow.range;
 		double min = SpidersConfig.webThrow.minRange;
 		double distance = mob.distanceToSqr(target);
@@ -70,7 +78,7 @@ public final class SpiderWebs {
 		if (!ready(mob, target)) {
 			return false;
 		}
-		((Climber) mob).spiders$state().behavior.nextWebTick = mob.tickCount + SpidersConfig.webThrow.cooldownTicks;
+		Climber.stateOf(mob).behavior.nextWebTick = mob.tickCount + SpidersConfig.webThrow.cooldownTicks;
 		Snowball web = new Snowball(mob.level(), mob, new ItemStack(Items.COBWEB));
 		double dx = target.getX() - mob.getX();
 		double dy = target.getEyeY() - 1.1 - web.getY();
@@ -85,16 +93,13 @@ public final class SpiderWebs {
 	/** Returns the duration of Weaving and Slowness in ticks for the difficulty. */
 	public static int effectTicks(Difficulty difficulty) {
 		SpidersConfig.WebThrow options = SpidersConfig.webThrow;
-		return switch (difficulty) {
-			case PEACEFUL, EASY -> options.easyEffectTicks;
-			case NORMAL -> options.normalEffectTicks;
-			case HARD -> options.hardEffectTicks;
-		};
+		return (int) Difficulties.pick(difficulty, options.easyEffectTicks, options.normalEffectTicks,
+			options.hardEffectTicks);
 	}
 
 	/**
-	 * Places the web of a landed projectile. An entity gets the effects and up to two cobwebs on the ground around it. A block hit
-	 * gets a web in the first free cell of the cell of the hit and its 6 neighbors.
+	 * Places the web of a landed projectile. An entity gets the effects and up to two cobwebs on the ground around it.
+	 * A block hit gets a web in the first free cell of the cell of the hit and its 6 neighbors.
 	 */
 	public static void land(ServerLevel level, Entity owner, HitResult hit) {
 		if (hit instanceof EntityHitResult entityHit) {
@@ -124,8 +129,8 @@ public final class SpiderWebs {
 	}
 
 	/**
-	 * Puts up to two cobwebs on the ground in the cube of 3 cells around the position. This works like the cobwebs of the
-	 * Weaving effect when its bearer dies. A cell counts if it is free and has a solid block under it.
+	 * Puts up to two cobwebs on the ground in the cube of 3 cells around the position. This works like the cobwebs of
+	 * the Weaving effect when its bearer dies. A cell counts if it is free and has a solid block under it.
 	 */
 	private static void placeAround(ServerLevel level, BlockPos center) {
 		List<BlockPos> cells = new ArrayList<>();
@@ -144,6 +149,7 @@ public final class SpiderWebs {
 
 	/** Puts a web in the cell if the cell is free and no living entity is in it. A block hit must not trap a mob. */
 	private static boolean placeUnoccupied(ServerLevel level, BlockPos pos) {
+		Objects.requireNonNull(pos);
 		return level.getEntitiesOfClass(LivingEntity.class, new AABB(pos)).isEmpty() && place(level, pos);
 	}
 
@@ -156,10 +162,15 @@ public final class SpiderWebs {
 		return true;
 	}
 
+	/** Returns true if a new web may take the place of the block: it is free, dry and not a web. */
+	public static boolean canHoldWeb(BlockState state) {
+		return state.canBeReplaced() && state.getFluidState().isEmpty() && !state.is(Blocks.COBWEB);
+	}
+
 	/** Puts a web in the cell if the cell is free. The web does not decay. A house uses it. */
 	public static boolean placePermanent(ServerLevel level, BlockPos pos) {
-		BlockState state = level.getBlockState(pos);
-		if (!state.canBeReplaced() || !state.getFluidState().isEmpty() || state.is(Blocks.COBWEB)) {
+		Objects.requireNonNull(pos);
+		if (!canHoldWeb(level.getBlockState(pos))) {
 			return false;
 		}
 		level.setBlockAndUpdate(pos, Blocks.COBWEB.defaultBlockState());

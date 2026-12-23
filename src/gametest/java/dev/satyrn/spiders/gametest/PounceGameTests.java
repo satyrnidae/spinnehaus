@@ -3,24 +3,25 @@ package dev.satyrn.spiders.gametest;
 
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.climb.ClimbState;
+import dev.satyrn.spiders.control.BetterLeapAtTargetGoal;
 import dev.satyrn.spiders.mixin.MobAccessor;
+import java.util.function.Consumer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.animal.pig.Pig;
+import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import dev.satyrn.spiders.control.BetterLeapAtTargetGoal;
-import java.util.function.Consumer;
-import net.minecraft.world.entity.animal.pig.Pig;
-import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildOverhang;
 import static dev.satyrn.spiders.gametest.GameTestSupport.floor;
 import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
 import static dev.satyrn.spiders.gametest.GameTestSupport.isolate;
+import static dev.satyrn.spiders.gametest.GameTestSupport.keepWalkingTo;
 
 public class PounceGameTests {
 	/** The state of a pounce scene. The scene starts when the spider hangs on the ceiling of the overhang. */
@@ -47,9 +48,7 @@ public class PounceGameTests {
 			ClimbState state = ((Climber) spider).spiders$state();
 			int tick = spider.tickCount;
 			if (!run.armed) {
-				if (spider.getNavigation().isDone()) {
-					spider.getNavigation().moveTo(hang.getX() + 0.5, hang.getY(), hang.getZ() + 0.5, 1.0);
-				}
+				keepWalkingTo(spider, hang);
 				if (state.isOnCeiling() && spider.onGround() && spider.position().distanceTo(Vec3.atBottomCenterOf(hang)) < 1.5) {
 					run.armed = true;
 					run.armedTick = tick;
@@ -79,7 +78,6 @@ public class PounceGameTests {
 			new BetterLeapAtTargetGoal<>((Spider & Climber) spider, 0.4F));
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void ceilingSpiderPouncesOnTarget(GameTestHelper helper) {
 		buildOverhang(helper);
@@ -94,7 +92,6 @@ public class PounceGameTests {
 	}
 
 	/** A pounce over 9 blocks reaches the target. The air drag shortens a flight that a model without drag plans. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void ceilingSpiderPouncesAcrossNineBlocks(GameTestHelper helper) {
 		isolate(helper, 0, 1, 20, 3);
@@ -111,9 +108,7 @@ public class PounceGameTests {
 		double[] closest = { Double.MAX_VALUE };
 		helper.onEachTick(() -> {
 			if (!armed[0]) {
-				if (spider.getNavigation().isDone()) {
-					spider.getNavigation().moveTo(hang.getX() + 0.5, hang.getY(), hang.getZ() + 0.5, 1.0);
-				}
+				keepWalkingTo(spider, hang);
 				if (((Climber) spider).spiders$state().isOnCeiling() && spider.onGround()
 					&& spider.position().distanceTo(Vec3.atBottomCenterOf(hang)) < 1.5) {
 					armed[0] = true;
@@ -133,7 +128,6 @@ public class PounceGameTests {
 	}
 
 	/** A spider on the floor pounces from beyond the range of the surface leap, and throws a web before it leaps. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void groundSpiderPouncesOnTarget(GameTestHelper helper) {
 		isolate(helper, 0, 1, 20, 3);
@@ -162,7 +156,6 @@ public class PounceGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void pounceSkipsWebAtCloseTarget(GameTestHelper helper) {
 		buildOverhang(helper);
@@ -175,7 +168,6 @@ public class PounceGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void pounceSkipsWebIfTargetWebbed(GameTestHelper helper) {
 		buildOverhang(helper);
@@ -190,7 +182,6 @@ public class PounceGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void pounceIgnoresFarTarget(GameTestHelper helper) {
 		buildOverhang(helper);
@@ -201,7 +192,6 @@ public class PounceGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void pounceNeedsLineOfSight(GameTestHelper helper) {
 		buildOverhang(helper);
@@ -216,7 +206,6 @@ public class PounceGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void caveSpiderPouncesWithoutWeb(GameTestHelper helper) {
 		buildOverhang(helper);
@@ -230,7 +219,6 @@ public class PounceGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void riddenSpiderDoesNotPounce(GameTestHelper helper) {
 		buildOverhang(helper);

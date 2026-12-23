@@ -1,27 +1,27 @@
 // Game tests for spawning: deep cave spiders, random scale, spawn eggs and spawners.
 package dev.satyrn.spiders.gametest;
 
-import java.util.List;
 import dev.satyrn.spiders.Climber;
-import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.satyrn.spiders.SpidersConfig;
-import dev.satyrn.spiders.spawn.DeepSpiders;
 import dev.satyrn.spiders.house.SpiderHouse;
+import dev.satyrn.spiders.spawn.DeepSpiders;
+import java.util.List;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.monster.spider.Spider;
-import net.minecraft.world.phys.Vec3;
-import net.minecraft.core.Direction;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.spider.CaveSpider;
+import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.phys.Vec3;
 import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildHouseRoom;
 import static dev.satyrn.spiders.gametest.GameTestSupport.houseSpider;
@@ -44,7 +44,6 @@ public class SpawnGameTests {
 		return DeepSpiders.maybeReplace(rule, helper.getLevel(), mob, RandomSource.create(1L));
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void deepSpiderBecomesCaveSpider(GameTestHelper helper) {
 		Spider spider = helper.spawn(EntityTypes.SPIDER, new Vec3(2.5, 0, 2.5));
@@ -57,7 +56,6 @@ public class SpawnGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void shallowSpiderStaysSpider(GameTestHelper helper) {
 		Spider spider = helper.spawn(EntityTypes.SPIDER, new Vec3(2.5, 0, 2.5));
@@ -67,7 +65,6 @@ public class SpawnGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void disabledRuleKeepsSpider(GameTestHelper helper) {
 		Spider spider = helper.spawn(EntityTypes.SPIDER, new Vec3(2.5, 0, 2.5));
@@ -76,7 +73,6 @@ public class SpawnGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void caveSpiderStaysCaveSpider(GameTestHelper helper) {
 		Mob cave = helper.spawn(EntityTypes.CAVE_SPIDER, new Vec3(2.5, 0, 2.5));
@@ -85,7 +81,6 @@ public class SpawnGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60, structure = ARENA)
 	public void spawnerSpiderBuildsNoHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -99,10 +94,9 @@ public class SpawnGameTests {
 	}
 
 	/**
-	 * A spawn egg puts a mob in the center of the cell next to the clicked wall. A spider and a cave spider both stick to
-	 * the wall from there.
+	 * A spawn egg puts a mob in the center of the cell next to the clicked wall. A spider and a cave spider both stick
+	 * to the wall from there.
 	 */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60, structure = ARENA)
 	public void spawnEggSpidersStickToWall(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -124,7 +118,6 @@ public class SpawnGameTests {
 	}
 
 	/** A cave spider gets a random scale from 0.75 to 1.1. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void caveSpiderSpawnSetsRandomScale(GameTestHelper helper) {
 		CaveSpider spider = helper.spawn(EntityTypes.CAVE_SPIDER, new Vec3(8.5, 0, 2.5));
@@ -143,7 +136,6 @@ public class SpawnGameTests {
 	}
 
 	/** A spawn gives the spider a random scale from 0.75 to 1.25. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void spawnSetsRandomScale(GameTestHelper helper) {
 		Spider spider = idleSpider(helper, 8.5, 0, 2.5);
@@ -161,20 +153,20 @@ public class SpawnGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60, structure = ARENA)
 	public void naturalSpawnSpiderBuildsHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
 		Spider spider = houseSpider(helper, 2.5, 2.0, 2.5);
 		spider.finalizeSpawn(helper.getLevel(), helper.getLevel().getCurrentDifficultyAt(spider.blockPosition()),
 			EntitySpawnReason.NATURAL, null);
+		// A natural spawn puts a skeleton on 1 spider in 100. A spider with a rider does not build.
+		spider.getPassengers().forEach(rider -> rider.discard());
 		helper.runAfterDelay(40, () -> {
 			helper.assertTrue(SpiderHouse.cells(spider).size() == 1, Component.literal("The house has " + SpiderHouse.cells(spider).size() + " cells"));
 			helper.succeed();
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void spawnerMarkSurvivesSaveAndLoad(GameTestHelper helper) {
 		buildHouseRoom(helper);

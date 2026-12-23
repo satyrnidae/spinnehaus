@@ -3,25 +3,29 @@
 // The player is a spectator, so the spider does not target the player.
 package dev.satyrn.spiders.gametest;
 
-import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
-import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.world.entity.ai.control.MoveControl;
-import net.minecraft.world.entity.monster.spider.Spider;
 import dev.satyrn.spiders.client.ClientClimbStore;
 import dev.satyrn.spiders.client.ClimbRenderData;
 import dev.satyrn.spiders.climb.Orientation;
 import dev.satyrn.spiders.net.ClimbSync;
+import java.util.Objects;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.phys.AABB;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class ClimbClientTest implements FabricClientGameTest {
-	private static final AABB ARENA = new AABB(-40, 90, -40, 40, 130, 40);
+	private static final @NonNull AABB ARENA = new AABB(-40, 90, -40, 40, 130, 40);
 	private static volatile boolean strafing;
 	private static volatile float wallLegSpeed;
 	private static volatile int wallSamples;
@@ -31,7 +35,7 @@ public final class ClimbClientTest implements FabricClientGameTest {
 	private static Vector3f lastOldHeading;
 
 	@Override
-	public void runTest(ClientGameTestContext context) {
+	public void runTest(@NonNull ClientGameTestContext context) {
 		strafing = true;
 		wallLegSpeed = 0.0F;
 		wallSamples = 0;
@@ -41,10 +45,11 @@ public final class ClimbClientTest implements FabricClientGameTest {
 		lastOldHeading = null;
 		// Sample the client leg animation on each tick. Only a spider that clings to the wall counts.
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			if (!strafing || client.level == null) {
+			ClientLevel level = client.level;
+			if (!strafing || level == null) {
 				return;
 			}
-			for (Spider spider : client.level.getEntitiesOfClass(Spider.class, ARENA)) {
+			for (Spider spider : level.getEntitiesOfClass(Spider.class, ARENA)) {
 				// The rendered heading must not jump between two ticks. The flip of the orientation frame is the risk.
 				ClimbRenderData data = ClientClimbStore.get(spider.getId(), 1.0F);
 				if (data != null) {
@@ -123,8 +128,8 @@ public final class ClimbClientTest implements FabricClientGameTest {
 				throw new AssertionError("The rendered heading jumped " + maxHeadingJump + " degrees in one tick");
 			}
 			// A client with the mod must not get the flip name. The server rewrites the name only for other clients.
-			String clientName = context.computeOnClient(client -> {
-				for (Spider spider : client.level.getEntitiesOfClass(Spider.class, ARENA)) {
+			@Nullable String clientName = context.computeOnClient(client -> {
+				for (Spider spider : Objects.requireNonNull(client.level).getEntitiesOfClass(Spider.class, ARENA)) {
 					return String.valueOf(spider.getCustomName()) + " visible=" + spider.isCustomNameVisible();
 				}
 				return "no spider";
@@ -136,7 +141,7 @@ public final class ClimbClientTest implements FabricClientGameTest {
 				}
 			});
 			System.out.println("SPIDERS_NAME clientName=" + clientName + " serverHasMod=" + serverSeesMod[0]);
-			if (clientName.contains("Dinnerbone") || !serverSeesMod[0]) {
+			if (clientName == null || clientName.contains("Dinnerbone") || !serverSeesMod[0]) {
 				throw new AssertionError("A modded client got the flip name. Name: " + clientName
 					+ ". The server sees the mod: " + serverSeesMod[0]);
 			}

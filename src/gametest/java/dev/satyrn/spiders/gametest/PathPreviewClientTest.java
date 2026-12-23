@@ -3,6 +3,8 @@
 package dev.satyrn.spiders.gametest;
 
 import dev.satyrn.spiders.client.PathDebugRenderer;
+import java.util.Objects;
+import org.jspecify.annotations.NonNull;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -13,11 +15,11 @@ import net.minecraft.world.phys.AABB;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class PathPreviewClientTest implements FabricClientGameTest {
-	private static final AABB ARENA = new AABB(-40, 90, -40, 40, 130, 40);
+	private static final @NonNull AABB ARENA =new AABB(-40, 90, -40, 40, 130, 40);
 	private static volatile boolean navigating;
 
 	@Override
-	public void runTest(ClientGameTestContext context) {
+	public void runTest(@NonNull ClientGameTestContext context) {
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (!navigating) {
 				return;
@@ -46,7 +48,7 @@ public final class PathPreviewClientTest implements FabricClientGameTest {
 			navigating = true;
 			context.waitTicks(10);
 			context.takeScreenshot("preview_1_floor");
-			int paths = context.computeOnClient(client -> PathDebugRenderer.pathCount());
+			int paths = Objects.requireNonNull(context.computeOnClient(client -> PathDebugRenderer.paths().size()));
 			if (paths < 1) {
 				throw new AssertionError("The client received no path. The path count is " + paths);
 			}

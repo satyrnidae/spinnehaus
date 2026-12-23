@@ -1,20 +1,26 @@
 // Shared helpers of the game test bundles: the arena, spawn helpers and block builders.
 package dev.satyrn.spiders.gametest;
 
-import dev.satyrn.spiders.mixin.MobAccessor;
-import dev.satyrn.spiders.path.SurfaceNode;
-import net.minecraft.world.level.pathfinder.Path;
+import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.house.IdleWebGoal;
 import dev.satyrn.spiders.house.SpiderHouse;
+import dev.satyrn.spiders.mixin.MobAccessor;
+import dev.satyrn.spiders.path.SurfaceNode;
+import java.util.List;
+import java.util.Objects;
+
+import org.jspecify.annotations.NonNull;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.monster.spider.Spider;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.monster.spider.CaveSpider;
+import net.minecraft.world.entity.monster.spider.Spider;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
 
 final class GameTestSupport {
 	private GameTestSupport() {
@@ -23,18 +29,18 @@ final class GameTestSupport {
 	/** A 24 x 20 x 24 empty structure for the tests that need more room than the default 8 x 8 x 8. */
 	static final String ARENA = "spiders_test:arena";
 
-	static Spider idleSpider(GameTestHelper helper, double x, double y, double z) {
+	static @NonNull Spider idleSpider(GameTestHelper helper, double x, double y, double z) {
 		Spider spider = helper.spawn(EntityTypes.SPIDER, new Vec3(x, y, z));
 		MobAccessor mob = (MobAccessor) spider;
 		mob.spiders$goalSelector().removeAllGoals(goal -> true);
 		mob.spiders$targetSelector().removeAllGoals(goal -> true);
-		return spider;
+		return Objects.requireNonNull(spider);
 	}
 
 	/**
 	 * The overhang route, as cells that the spider occupies (x right, y up): floor from x=2 to x=5, wall W up from
-	 * y=0 to y=3 (the spider is on its west face), ceiling from x=5 to x=3 under a slab, then the spider turns around the
-	 * end of the slab and climbs the west face of the slab end and of a stack on the slab, from y=4 to y=7.
+	 * y=0 to y=3 (the spider is on its west face), ceiling from x=5 to x=3 under a slab, then the spider turns around
+	 * the end of the slab and climbs the west face of the slab end and of a stack on the slab, from y=4 to y=7.
 	 * The gap from the floor to the slab end is 3 blocks, more than a spider can jump.
 	 */
 	static void buildOverhang(GameTestHelper helper) {
@@ -60,7 +66,7 @@ final class GameTestSupport {
 		}
 	}
 
-	static Path pathTo(GameTestHelper helper, Spider spider, BlockPos target) {
+	static Path pathTo(GameTestHelper helper, Spider spider, @NonNull BlockPos target) {
 		return spider.getNavigation().createPath(helper.absolutePos(target), 0);
 	}
 
@@ -120,9 +126,9 @@ final class GameTestSupport {
 	}
 
 	/**
-	 * Clears a pit and closes it with a ring of barriers, so that a spider cannot walk out onto the world floor. The corners
-	 * are relative to the structure origin. The pit is 8 blocks deep. Its floor is barriers, which a spider cannot land on,
-	 * so the spider cannot drop into the pit. The ring is 1 block outside the box.
+	 * Clears a pit and closes it with a ring of barriers, so that a spider cannot walk out onto the world floor. The
+	 * corners are relative to the structure origin. The pit is 8 blocks deep. Its floor is barriers, which a spider
+	 * cannot land on, so the spider cannot drop into the pit. The ring is 1 block outside the box.
 	 */
 	static void isolate(GameTestHelper helper, int x0, int z0, int x1, int z1) {
 		clearBox(helper, x0, -8, z0, x1, 8, z1);
@@ -171,13 +177,15 @@ final class GameTestSupport {
 		floor(helper, 0, 13, 1, 3, -1);
 	}
 
-	static Pig webTarget(GameTestHelper helper, double x) {
+	static @NonNull Pig webTarget(GameTestHelper helper, double x) {
 		Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(x, 0, 2.5));
 		pig.setNoAi(true);
 		return pig;
 	}
 
-	/** A floor 14 blocks long, 3 cells high. A wall of stone stands at x = 3, so the cell (2, 2, 2) is an upper corner. */
+	/**
+	 * A floor 14 blocks long, 3 cells high. A wall of stone stands at x = 3, so the cell (2, 2, 2) is an upper corner.
+	 */
 	static void buildHouseRoom(GameTestHelper helper) {
 		isolate(helper, 0, 1, 13, 3);
 		floor(helper, 0, 13, 1, 3, -1);
@@ -187,7 +195,7 @@ final class GameTestSupport {
 		floor(helper, 0, 13, 1, 3, 3);
 	}
 
-	static Spider houseSpider(GameTestHelper helper, double x, double y, double z) {
+	static @NonNull Spider houseSpider(GameTestHelper helper, double x, double y, double z) {
 		Spider spider = idleSpider(helper, x, y, z);
 		boolean[] used = new boolean[1];
 		((MobAccessor) spider).spiders$goalSelector().addGoal(4, new IdleWebGoal(spider, () -> {
@@ -199,7 +207,7 @@ final class GameTestSupport {
 		return spider;
 	}
 
-	static BlockPos absolute(GameTestHelper helper, int x, int y, int z) {
+	static @NonNull BlockPos absolute(GameTestHelper helper, int x, int y, int z) {
 		return helper.absolutePos(new BlockPos(x, y, z));
 	}
 
@@ -211,7 +219,7 @@ final class GameTestSupport {
 	}
 
 	/** A spider with a house cell at x = 12. The spider is at x = 2.5 and has the given part of its health. */
-	static Spider hurtSpiderWithHouse(GameTestHelper helper, double healthPart) {
+	static @NonNull Spider hurtSpiderWithHouse(GameTestHelper helper, double healthPart) {
 		buildWebFloor(helper);
 		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
 		BlockPos cell = absolute(helper, 12, 0, 2);
@@ -219,5 +227,20 @@ final class GameTestSupport {
 		SpiderHouse.add(spider, cell);
 		spider.setHealth((float) (spider.getMaxHealth() * healthPart));
 		return spider;
+	}
+
+	/** Sends the spider on to the target each time its path ends. */
+	static void keepWalkingTo(Spider spider, BlockPos target) {
+		if (spider.getNavigation().isDone()) {
+			spider.getNavigation().moveTo(target.getX() + 0.5, target.getY(), target.getZ() + 0.5, 1.0);
+		}
+	}
+
+	/** Adds the surface that the spider is on to the list, if it is not the last one in the list. */
+	static void recordSurface(Spider spider, List<String> surfaces) {
+		String surface = surface(Climber.stateOf(spider).attachmentNormal);
+		if (surface != null && (surfaces.isEmpty() || !surfaces.get(surfaces.size() - 1).equals(surface))) {
+			surfaces.add(surface);
+		}
 	}
 }

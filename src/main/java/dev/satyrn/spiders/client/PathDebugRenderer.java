@@ -1,15 +1,19 @@
 // Client side of the path preview. It stores the paths from the server and draws them as gizmos.
-// The preview shows when the entity hitbox debug option is on (F3 + B). It also draws the house of each spider as a pink
-// cube.
+// The preview shows when the entity hitbox debug option is on (F3 + B). It also draws the house of each spider as a
+// pink cube.
 package dev.satyrn.spiders.client;
 
 import dev.satyrn.spiders.net.HouseDebugPayload;
 import dev.satyrn.spiders.net.PathDebugPayload;
 import dev.satyrn.spiders.net.PathDebugRequest;
+import dev.satyrn.spiders.path.JumpModel;
 import dev.satyrn.spiders.path.SurfaceNode;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
@@ -21,7 +25,6 @@ import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import dev.satyrn.spiders.path.JumpModel;
 
 public final class PathDebugRenderer {
 	private static final Map<Integer, PathDebugPayload> PATHS = new HashMap<>();
@@ -50,56 +53,9 @@ public final class PathDebugRenderer {
 		}
 	}
 
-	/** Returns the number of spiders that have a stored house. */
-	public static int houseCount() {
-		return HOUSES.size();
-	}
-
-	/** Returns the number of spiders that have a stored path. */
-	public static int pathCount() {
-		return PATHS.size();
-	}
-
-	/** Returns the number of diagonal steps in the stored paths. A diagonal step changes two axes of the cell. */
-	public static int diagonalSteps() {
-		int count = 0;
-		for (PathDebugPayload path : PATHS.values()) {
-			for (int i = 1; i < path.nodes().size(); i++) {
-				BlockPos a = path.nodes().get(i - 1).pos();
-				BlockPos b = path.nodes().get(i).pos();
-				int axes = (a.getX() != b.getX() ? 1 : 0) + (a.getY() != b.getY() ? 1 : 0) + (a.getZ() != b.getZ() ? 1 : 0);
-				if (axes == 2) {
-					count++;
-				}
-			}
-		}
-		return count;
-	}
-
-	/** Returns the number of jump steps in the stored paths. */
-	public static int jumpSteps() {
-		int count = 0;
-		for (PathDebugPayload path : PATHS.values()) {
-			for (PathDebugPayload.Step step : path.nodes()) {
-				if (step.kind() == SurfaceNode.Kind.JUMP.ordinal()) {
-					count++;
-				}
-			}
-		}
-		return count;
-	}
-
-	/** Returns the number of jump steps that land on a wall face on the east side of a cell. */
-	public static int eastFaceJumpSteps() {
-		int count = 0;
-		for (PathDebugPayload path : PATHS.values()) {
-			for (PathDebugPayload.Step step : path.nodes()) {
-				if (step.kind() == SurfaceNode.Kind.JUMP.ordinal() && step.side() == Direction.EAST.ordinal()) {
-					count++;
-				}
-			}
-		}
-		return count;
+	/** Returns the stored paths, one for each spider. */
+	public static Collection<PathDebugPayload> paths() {
+		return Collections.unmodifiableCollection(PATHS.values());
 	}
 
 	public static void remove(int entityId) {
@@ -151,11 +107,12 @@ public final class PathDebugRenderer {
 	}
 
 	private static void emitPath(PathDebugPayload path, Vec3 eye) {
+		Objects.requireNonNull(eye);
 		List<PathDebugPayload.Step> nodes = path.nodes();
 		Vec3 previous = null;
 		for (int i = 0; i < nodes.size(); i++) {
 			PathDebugPayload.Step step = nodes.get(i);
-			BlockPos pos = step.pos();
+			BlockPos pos = Objects.requireNonNull(step.pos());
 			Vec3 center = Vec3.atCenterOf(pos);
 			if (center.distanceTo(eye) > MAX_DISTANCE) {
 				previous = null;
@@ -194,11 +151,12 @@ public final class PathDebugRenderer {
 	/** Draws the jump arc as a green line strip. The arc is a parabola with the apex of the jump model. */
 	private static void emitArc(Vec3 from, Vec3 to) {
 		int green = ARGB.opaque(0x20FF40);
-		Vec3 last = from;
+		Objects.requireNonNull(to);
+		Vec3 last = Objects.requireNonNull(from);
 		for (int i = 1; i <= 12; i++) {
 			double t = i / 12.0;
 			double lift = 4.0 * JumpModel.APEX * t * (1.0 - t);
-			Vec3 point = from.lerp(to, t).add(0.0, lift, 0.0);
+			Vec3 point = Objects.requireNonNull(from.lerp(to, t).add(0.0, lift, 0.0));
 			Gizmos.line(last, point, green);
 			last = point;
 		}

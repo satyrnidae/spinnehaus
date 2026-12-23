@@ -1,12 +1,11 @@
 // Tests the merge of an old options file with the current defaults.
 package dev.satyrn.spiders;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SpidersConfigTest {
 	/** A file from an old version has few keys. The merged text has every group, and a stored value stays. */

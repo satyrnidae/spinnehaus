@@ -2,13 +2,15 @@
 // The server sends it only to a player that asked for it with PathDebugRequest.
 package dev.satyrn.spiders.net;
 
+import dev.satyrn.spiders.SpidersMod;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.NonNull;
 
 /**
  * A path of a spider. An empty node list means that the spider has no path.
@@ -18,10 +20,10 @@ import net.minecraft.resources.Identifier;
  */
 public record PathDebugPayload(int entityId, int nextIndex, List<Step> nodes, boolean hasTarget, float targetX,
 	float targetY, float targetZ) implements CustomPacketPayload {
-	public static final Type<PathDebugPayload> TYPE =
-		new Type<>(Identifier.fromNamespaceAndPath("spiders", "path_debug"));
+	public static final @NonNull Type<PathDebugPayload> TYPE =
+		new Type<>(SpidersMod.id("path_debug"));
 
-	public static final StreamCodec<RegistryFriendlyByteBuf, PathDebugPayload> CODEC =
+	public static final @NonNull StreamCodec<RegistryFriendlyByteBuf, PathDebugPayload> CODEC =
 		StreamCodec.of(PathDebugPayload::write, PathDebugPayload::read);
 
 	/** A node of the path. Side is a direction index. Kind is the ordinal of SurfaceNode.Kind. */
@@ -33,7 +35,7 @@ public record PathDebugPayload(int entityId, int nextIndex, List<Step> nodes, bo
 		buf.writeVarInt(p.nextIndex);
 		buf.writeVarInt(p.nodes.size());
 		for (Step step : p.nodes) {
-			buf.writeBlockPos(step.pos);
+			buf.writeBlockPos(Objects.requireNonNull(step.pos));
 			buf.writeByte(step.side);
 			buf.writeByte(step.kind);
 		}
@@ -66,7 +68,7 @@ public record PathDebugPayload(int entityId, int nextIndex, List<Step> nodes, bo
 	}
 
 	@Override
-	public Type<? extends CustomPacketPayload> type() {
+	public @NonNull Type<? extends CustomPacketPayload> type() {
 		return TYPE;
 	}
 }

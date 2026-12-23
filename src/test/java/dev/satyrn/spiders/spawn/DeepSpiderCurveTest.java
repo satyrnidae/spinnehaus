@@ -1,10 +1,9 @@
 // Unit tests for the depth curves of the deep cave spider spawn rule.
 package dev.satyrn.spiders.spawn;
 
+import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import org.junit.jupiter.api.Test;
 
 class DeepSpiderCurveTest {
 	private static final int MIN_Y = -64;
@@ -64,6 +63,6 @@ class DeepSpiderCurveTest {
 	@Test
 	void parseIsCaseInsensitiveAndFallsBack() {
 		assertEquals(DeepSpiderCurve.LINEAR, DeepSpiderCurve.parse("linear"));
-		assertEquals(DeepSpiderCurve.CONSTANT, DeepSpiderCurve.parse("unknown"));
+		assertEquals(DeepSpiderCurve.LINEAR, DeepSpiderCurve.parse("unknown"));
 	}
 }

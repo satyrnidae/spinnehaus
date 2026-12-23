@@ -1,8 +1,9 @@
-// Mod options. The file config/spiders.json holds them. The server reads it once at start.
+// Mod options. The file config/spiders.json holds them. The mod reads it once at start, on a server and on a client.
 package dev.satyrn.spiders;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import dev.satyrn.spiders.spawn.DeepSpiderCurve;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
@@ -11,6 +12,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.fabricmc.loader.api.FabricLoader;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -53,7 +56,7 @@ public final class SpidersConfig {
 		public double minRange = 5.0;
 		/** A target at this distance or farther may draw a throw by chance, in blocks. */
 		public double farDistance = 8.0;
-		/** The chance of a throw in each tick while the target is far. */
+		/** The chance of a throw in each check while the target is far. A check runs about every 2 ticks. */
 		public double farChance = 0.01;
 		/** The time in ticks between two throws of one spider. */
 		public int cooldownTicks = 100;
@@ -82,13 +85,22 @@ public final class SpidersConfig {
 		public double fleeHealth = 0.5;
 		/** A spider that left its house runs home again only at or below this part of its maximum health. */
 		public double emboldenedFleeHealth = 0.25;
-		/** The duration of Strength I and Resistance I of a bold spider in ticks, by difficulty. The effect refreshes every second. */
+		/**
+		 * The duration of Strength I and Resistance I of a bold spider in ticks, by difficulty. The effect refreshes
+		 * every second.
+		 */
 		public int easyBoldTicks = 100;
 		public int normalBoldTicks = 200;
 		public int hardBoldTicks = 400;
-		/** The duration of the Regeneration effect of a spider at its house, in ticks. The effect refreshes every second. */
+		/**
+		 * The duration of the Regeneration effect of a spider at its house, in ticks. The effect refreshes every
+		 * second.
+		 */
 		public int regenTicks = 60;
-		/** The chance of a walk away from the house in each check of a resting spider. A check runs about every 2 ticks. */
+		/**
+		 * The chance of a walk away from the house in each check of a resting spider. A check runs about every 2
+		 * ticks.
+		 */
 		public double wanderChance = 0.001;
 		/** The shortest and the longest distance of a walk from the house, in blocks. */
 		public int wanderMinDistance = 8;
@@ -115,15 +127,26 @@ public final class SpidersConfig {
 		public int wanderWalkTicks = 120;
 		/** The longest time that a spider waits at the end of a walk, in ticks. */
 		public int wanderLingerTicks = 300;
-		/** A spider at its house leaves early to fight a webbed target when its health is at or above this part of its maximum. */
+		/**
+		 * A spider at its house leaves early to fight a webbed target when its health is at or above this part of its
+		 * maximum.
+		 */
 		public double webbedLeaveHealth = 0.75;
-		/** The half sizes of the ovoid of the house, in cells: along the wall, out from the wall, and down from the ceiling. */
+		/**
+		 * The half sizes of the ovoid of the house, in cells: along the wall, out from the wall, and down from the
+		 * ceiling.
+		 */
 		public int along = 3;
 		public int out = 3;
 		public int down = 2;
-		/** The damage that a mob in a house web takes in each tick. It is suffocation damage. */
+		/**
+		 * The suffocation damage that the trap deals to a mob in a house web. The trap deals it in each tick, but the
+		 * damage cooldown of vanilla lets about one hit in 10 ticks through. */
 		public float trapDamage = 1.0F;
-		/** The duration in ticks of Slowness II and Weaving on a mob in a house web. The trap refreshes it in each tick. */
+		/**
+		 * The duration in ticks of Slowness II and Weaving on a mob in a house web. The trap refreshes it in each
+		 * tick.
+		 */
 		public int trapEffectTicks = 40;
 		/** The ticks of Strength and Resistance per mob that the house killed, after the spider is attacked. */
 		public int buffTicksPerKill = 300;
@@ -195,7 +218,7 @@ public final class SpidersConfig {
 	 * so a file from an older version gets the new keys.
 	 */
 	static String merge(String json) {
-		Data data = json == null ? null : GSON.fromJson(json, Data.class);
+		@Nullable Data data = json == null ? null : GSON.fromJson(json, Data.class);
 		if (data != null) {
 			preventClimbingInRain = data.preventClimbingInRain;
 			if (data.deepCaveSpiders != null) {
@@ -244,6 +267,9 @@ public final class SpidersConfig {
 		}
 		if (rule.curve == null) {
 			rule.curve = defaults.curve;
+		} else if (!DeepSpiderCurve.isKnown(rule.curve)) {
+			LOGGER.warn("spiders.json: unknown curve {}, the default applies", rule.curve);
+			rule.curve = defaults.curve;
 		}
 		rule.easyChance = checked("easyChance", rule.easyChance, defaults.easyChance);
 		rule.normalChance = checked("normalChance", rule.normalChance, defaults.normalChance);
@@ -260,7 +286,7 @@ public final class SpidersConfig {
 	}
 
 	/** Puts the default back for each negative number of a section. No option of these sections may be negative. */
-	private static <T> T checked(T section, T defaults) {
+	private static <T extends @NonNull Object> T checked(T section, T defaults) {
 		for (Field field : section.getClass().getFields()) {
 			try {
 				if (field.get(section) instanceof Number value && !(value.doubleValue() >= 0)) {
@@ -276,14 +302,22 @@ public final class SpidersConfig {
 
 	public static void load() {
 		Path file = FabricLoader.getInstance().getConfigDir().resolve("spiders.json");
+		String text;
+		String merged;
 		try {
-			String text = Files.exists(file) ? Files.readString(file) : null;
-			String merged = merge(text);
-			if (!merged.equals(text)) {
-				Files.writeString(file, merged);
-			}
+			text = Files.exists(file) ? Files.readString(file) : null;
+			merged = merge(text);
 		} catch (IOException | RuntimeException e) {
-			LOGGER.warn("Cannot read or write {}. The defaults apply.", file, e);
+			LOGGER.warn("Cannot read {}. The defaults apply.", file, e);
+			return;
+		}
+		if (merged.equals(text)) {
+			return;
+		}
+		try {
+			Files.writeString(file, merged);
+		} catch (IOException e) {
+			LOGGER.warn("Cannot write {}. The options from the file stay in effect.", file, e);
 		}
 	}
 }

@@ -1,30 +1,31 @@
 // Game tests for the house of a spider: building, registry, lifecycle, social houses and persistence.
 package dev.satyrn.spiders.gametest;
 
-import java.util.List;
-import dev.satyrn.spiders.mixin.MobAccessor;
-import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.satyrn.spiders.SpidersConfig;
 import dev.satyrn.spiders.house.HouseRegistry;
 import dev.satyrn.spiders.house.SpiderHouse;
+import dev.satyrn.spiders.mixin.MobAccessor;
 import dev.satyrn.spiders.web.WebDecay;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.monster.skeleton.Skeleton;
+import net.minecraft.world.entity.monster.spider.CaveSpider;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.Vec3;
-import java.util.UUID;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
-import net.minecraft.util.ProblemReporter;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.monster.skeleton.Skeleton;
-import net.minecraft.world.entity.monster.spider.CaveSpider;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.phys.Vec3;
 import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.absolute;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildHouseRoom;
@@ -34,7 +35,6 @@ import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
 import static dev.satyrn.spiders.gametest.GameTestSupport.webTarget;
 
 public class HouseGameTests {
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60, structure = ARENA)
 	public void spiderInCornerBuildsHouseWeb(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -42,16 +42,16 @@ public class HouseGameTests {
 		helper.runAfterDelay(30, () -> {
 			List<BlockPos> house = SpiderHouse.cells(spider);
 			helper.assertTrue(house.size() == 1, Component.literal("The house has " + house.size() + " cells"));
-			helper.assertTrue(helper.getLevel().getBlockState(house.get(0)).is(Blocks.COBWEB), Component.literal("No web in the house cell"));
-			helper.assertTrue(SpiderHouse.wallOf(helper.getLevel(), house.get(0)) != null, Component.literal("The first web is not in an upper corner"));
-			boolean decays = WebDecay.get(helper.getLevel()).entries().stream().anyMatch(e -> e.pos().equals(house.get(0)));
+			BlockPos web = Objects.requireNonNull(house.get(0));
+			helper.assertTrue(helper.getLevel().getBlockState(web).is(Blocks.COBWEB), Component.literal("No web in the house cell"));
+			helper.assertTrue(SpiderHouse.wallOf(helper.getLevel(), web) != null, Component.literal("The first web is not in an upper corner"));
+			boolean decays = WebDecay.get(helper.getLevel()).entries().stream().anyMatch(e -> e.pos().equals(web));
 			helper.assertTrue(!decays, Component.literal("A house web decays"));
 			helper.succeed();
 		});
 	}
 
 	/** Two spiders start in the same room. Both pass the first check, but only the first web may be built. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60, structure = ARENA)
 	public void spiderBuildsNoHouseNearAnotherHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -64,7 +64,6 @@ public class HouseGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void registryClaimsHouseCellsAndForgetsThem(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -84,7 +83,6 @@ public class HouseGameTests {
 	}
 
 	/** A dead owner abandons the house. The webs stay, and the registry forgets the owner. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void deadSpiderAbandonsHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -100,7 +98,6 @@ public class HouseGameTests {
 	}
 
 	/** A spider that despawns is discarded. Its house has no owner then, so the registry forgets it. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void discardedSpiderAbandonsHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -115,7 +112,6 @@ public class HouseGameTests {
 	}
 
 	/** The social_spiders tag lists the cave spider and not the spider. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void socialSpidersTagListsCaveSpider(GameTestHelper helper) {
 		helper.assertTrue(SpiderHouse.isSocial(caveSpider(helper, 8.5, 0, 2.5)), Component.literal("A cave spider is not social"));
@@ -124,7 +120,6 @@ public class HouseGameTests {
 	}
 
 	/** A cave spider without a house joins the house of another cave spider. A spider does not. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void caveSpidersShareHome(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -143,7 +138,6 @@ public class HouseGameTests {
 	}
 
 	/** A cave spider joins a house that is in use before it claims an abandoned house. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void caveSpiderPrefersSharedHouseOverAbandoned(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -164,7 +158,6 @@ public class HouseGameTests {
 	}
 
 	/** A web that one member adds goes to the house of each member. The members keep one house and one kill count. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void sharedHouseStaysSharedAfterNewWeb(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -185,7 +178,6 @@ public class HouseGameTests {
 	}
 
 	/** A member that loads with old cells takes the cells of the shared house. It does not replace them. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void reloadedMemberTakesSharedHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -209,7 +201,6 @@ public class HouseGameTests {
 	}
 
 	/** A shared house stays active when one member dies. Its webs stay after the timeout. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void sharedHouseSurvivesOneMember(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -229,7 +220,6 @@ public class HouseGameTests {
 	}
 
 	/** A house web needs two supports. A support is a solid side or a web of the house. A web in open air has none. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void houseWebNeedsTwoSupports(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -244,13 +234,13 @@ public class HouseGameTests {
 		// In open air next to no web and no wall.
 		helper.assertTrue(SpiderHouse.supports(helper.getLevel(), absolute(helper, 1, 1, 2), house) == 0,
 			Component.literal("A cell in open air has supports"));
-		helper.assertTrue(SpiderHouse.supports(helper.getLevel(), absolute(helper, 1, 1, 2), List.of(absolute(helper, 1, 2, 2))) == 1,
+		helper.assertTrue(SpiderHouse.supports(helper.getLevel(), absolute(helper, 1, 1, 2),
+				List.<BlockPos>of(absolute(helper, 1, 2, 2))) == 1,
 			Component.literal("A cell that hangs under one web has more than one support"));
 		helper.succeed();
 	}
 
 	/** A house of a dead spider is abandoned. A spider without a house claims it. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void homelessSpiderClaimsAbandonedHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -271,7 +261,6 @@ public class HouseGameTests {
 	}
 
 	/** A spider that has a house claims no other house. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void housedSpiderClaimsNoAbandonedHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -289,7 +278,6 @@ public class HouseGameTests {
 	}
 
 	/** An abandoned house far from the spider is not claimed. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void farAbandonedHouseIsNotClaimed(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -306,7 +294,6 @@ public class HouseGameTests {
 	}
 
 	/** A spider without a house that rests near an abandoned house claims it and builds no new web. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60, structure = ARENA)
 	public void restingSpiderClaimsInsteadOfBuilding(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -324,7 +311,6 @@ public class HouseGameTests {
 	}
 
 	/** An abandoned house is deleted 24000 ticks after the abandonment. The webs go with it. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void abandonedHouseIsDeletedAfterTimeout(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -349,7 +335,6 @@ public class HouseGameTests {
 	}
 
 	/** The time of the abandonment survives a save. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void abandonedHouseSurvivesSaveAndLoad(GameTestHelper helper) {
 		UUID owner = UUID.randomUUID();
@@ -358,13 +343,12 @@ public class HouseGameTests {
 		saved.set(owner, List.of(cell));
 		saved.abandon(owner, 123L);
 		Tag tag = HouseRegistry.CODEC.encodeStart(NbtOps.INSTANCE, saved).getOrThrow();
-		HouseRegistry loaded = HouseRegistry.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow();
+		HouseRegistry loaded = Objects.requireNonNull(HouseRegistry.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow());
 		helper.assertTrue(!loaded.claimedNear(cell, UUID.randomUUID(), 1.0), Component.literal("The loaded house is active"));
 		helper.assertTrue(loaded.claim(UUID.randomUUID(), cell, 1.0) != null, Component.literal("The loaded house is not claimable"));
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void registrySurvivesSaveAndLoad(GameTestHelper helper) {
 		UUID owner = UUID.randomUUID();
@@ -372,12 +356,11 @@ public class HouseGameTests {
 		HouseRegistry saved = new HouseRegistry();
 		saved.set(owner, List.of(cell));
 		Tag tag = HouseRegistry.CODEC.encodeStart(NbtOps.INSTANCE, saved).getOrThrow();
-		HouseRegistry loaded = HouseRegistry.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow();
+		HouseRegistry loaded = Objects.requireNonNull(HouseRegistry.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow());
 		helper.assertTrue(loaded.claimedNear(cell, UUID.randomUUID(), 1.0), Component.literal("The loaded registry has no claim"));
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60, structure = ARENA)
 	public void spiderOnOpenFloorBuildsNoHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -388,7 +371,6 @@ public class HouseGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60, structure = ARENA)
 	public void spiderWithRiderBuildsNoHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -402,7 +384,6 @@ public class HouseGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60, structure = ARENA)
 	public void spiderWithTargetBuildsNoHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -414,7 +395,6 @@ public class HouseGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60, structure = ARENA)
 	public void houseGrowsAsOvoidFromCorner(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -433,7 +413,6 @@ public class HouseGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60, structure = ARENA)
 	public void spiderInGroundCornerBuildsNoHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -444,7 +423,6 @@ public class HouseGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60, structure = ARENA)
 	public void houseSizeIsLimited(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -457,7 +435,6 @@ public class HouseGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void brokenHouseWebLeavesMemory(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -473,7 +450,6 @@ public class HouseGameTests {
 	}
 
 	/** A spider with a house skips most despawn checks. A spider without a house skips none. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void houseSlowsDespawn(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -495,7 +471,7 @@ public class HouseGameTests {
 	}
 
 	/** A spider with a house that targets a player for 20 ticks stays loaded. A shorter target does not count. */
-	@SuppressWarnings({"unused", "deprecation"})
+	@SuppressWarnings("removal")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void housedSpiderTargetingPlayerBecomesPersistent(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -513,7 +489,7 @@ public class HouseGameTests {
 	}
 
 	/** A break in the target resets the count. */
-	@SuppressWarnings({"unused", "deprecation"})
+	@SuppressWarnings("removal")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void lostPlayerTargetResetsPersistenceCount(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -531,7 +507,7 @@ public class HouseGameTests {
 	}
 
 	/** A spider without a house stays despawnable, whatever it targets. */
-	@SuppressWarnings({"unused", "deprecation"})
+	@SuppressWarnings("removal")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void homelessSpiderStaysNonPersistent(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -547,7 +523,7 @@ public class HouseGameTests {
 	}
 
 	/** A player attack on a spider with a house makes it persistent. Other damage does not. */
-	@SuppressWarnings({"unused", "deprecation"})
+	@SuppressWarnings("removal")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void housedSpiderHurtByPlayerBecomesPersistent(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -562,7 +538,6 @@ public class HouseGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void houseSurvivesSaveAndLoad(GameTestHelper helper) {
 		buildHouseRoom(helper);

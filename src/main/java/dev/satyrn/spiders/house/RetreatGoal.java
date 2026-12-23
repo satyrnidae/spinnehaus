@@ -1,4 +1,5 @@
-// Goal of a spider that lost its house while it fled. It runs from its target until the distance is enough to throw a web.
+// Goal of a spider that lost its house while it fled. It runs from its target until the distance is enough to throw a
+// web.
 // It throws webs from that distance. If it cannot get away, it turns to fight.
 package dev.satyrn.spiders.house;
 
@@ -6,12 +7,14 @@ import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.SpidersConfig;
 import dev.satyrn.spiders.climb.ClimbState;
 import dev.satyrn.spiders.path.SurfaceNavigation;
-import net.minecraft.core.BlockPos;
 import dev.satyrn.spiders.web.SpiderWebs;
 import java.util.EnumSet;
+import java.util.Objects;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.spider.Spider;
+import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
@@ -32,11 +35,11 @@ public class RetreatGoal extends Goal {
 
 	public RetreatGoal(Spider spider) {
 		this.spider = spider;
-		this.setFlags(EnumSet.of(Flag.MOVE));
+		this.setFlags(Objects.requireNonNull(EnumSet.of(Flag.MOVE)));
 	}
 
 	private ClimbState state() {
-		return ((Climber) this.spider).spiders$state();
+		return Climber.stateOf(this.spider);
 	}
 
 	@Override
@@ -82,6 +85,10 @@ public class RetreatGoal extends Goal {
 			SpiderWebs.tryThrow(this.spider, target);
 			return;
 		}
+		// A spider that walks has a way. The stuck time starts when the path ends.
+		if (!this.spider.getNavigation().isDone()) {
+			this.lastWayAway = this.spider.tickCount;
+		}
 		// One search tests many paths, so a spider without a way waits before the next one.
 		if (this.spider.tickCount >= this.nextSearch
 			&& (this.spider.tickCount % REPATH_TICKS == 0 || this.spider.getNavigation().isDone())) {
@@ -114,7 +121,9 @@ public class RetreatGoal extends Goal {
 				Vec3 dir = new Vec3(away.x * cos - away.z * sin, 0.0, away.x * sin + away.z * cos);
 				Vec3 point = this.spider.position().add(dir.scale(reach));
 				Path path = navigation.probePath(BlockPos.containing(point), 0);
-				if (path != null && path.canReach() && target.distanceToSqr(Vec3.atBottomCenterOf(path.getEndNode().asBlockPos())) > now) {
+				Node end = path == null ? null : path.getEndNode();
+				if (path != null && end != null && path.canReach()
+					&& target.distanceToSqr(Vec3.atBottomCenterOf(end.asBlockPos())) > now) {
 					return navigation.moveToProbed(path, 1.3);
 				}
 			}

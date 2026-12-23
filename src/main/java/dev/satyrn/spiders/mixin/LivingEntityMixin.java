@@ -1,8 +1,11 @@
-// Hooks the travel, jump, and size methods of a living entity for climbers.
+// Hooks the travel, jump, fall, size and animation methods of a living entity for climbers. It also hooks death and
+// damage for the houses of spiders.
 package dev.satyrn.spiders.mixin;
 
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.climb.ClimbPhysics;
+import dev.satyrn.spiders.house.HouseTrap;
+import dev.satyrn.spiders.house.SpiderHouse;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityDimensions;
@@ -13,16 +16,21 @@ import net.minecraft.world.entity.monster.spider.CaveSpider;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import dev.satyrn.spiders.house.HouseTrap;
-import dev.satyrn.spiders.house.SpiderHouse;
 
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
+	/** A spider is 0.95 blocks wide and 0.85 blocks high, in place of the 1.4 and 0.9 blocks of vanilla. */
+	@Unique
+	private static final float SPIDERS$WIDTH_SCALE = 0.95f / 1.4f;
+	@Unique
+	private static final float SPIDERS$HEIGHT_SCALE = 0.85f / 0.9f;
+
 	@Inject(method = "travel", at = @At("HEAD"), cancellable = true)
 	private void spiders$travel(Vec3 input, CallbackInfo ci) {
 		if ((Object) this instanceof Mob mob && mob instanceof Climber climber && !mob.level().isClientSide()) {
@@ -85,7 +93,7 @@ public abstract class LivingEntityMixin {
 	private void spiders$dimensions(Pose pose, CallbackInfoReturnable<EntityDimensions> cir) {
 		Object self = this;
 		if (self instanceof Spider && !(self instanceof CaveSpider)) {
-			cir.setReturnValue(cir.getReturnValue().scale(0.95f / 1.4f, 0.85f / 0.9f));
+			cir.setReturnValue(cir.getReturnValue().scale(SPIDERS$WIDTH_SCALE, SPIDERS$HEIGHT_SCALE));
 		}
 	}
 }

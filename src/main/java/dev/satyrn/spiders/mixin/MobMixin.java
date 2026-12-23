@@ -4,32 +4,33 @@ package dev.satyrn.spiders.mixin;
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.climb.ClimbPhysics;
 import dev.satyrn.spiders.climb.ClimbState;
+import dev.satyrn.spiders.climb.Orientation;
+import dev.satyrn.spiders.house.SpiderHouse;
 import dev.satyrn.spiders.net.ClimbSync;
 import dev.satyrn.spiders.net.NameRewrite;
 import dev.satyrn.spiders.net.PathDebugSync;
 import dev.satyrn.spiders.path.SurfaceNavigation;
-import org.spongepowered.asm.mixin.Unique;
 import dev.satyrn.spiders.spawn.SpawnHooks;
+import java.util.Objects;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.SpawnGroupData;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import dev.satyrn.spiders.house.SpiderHouse;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.SpawnGroupData;
+import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.monster.spider.Spider;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import dev.satyrn.spiders.climb.Orientation;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
-import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Mob.class)
 public abstract class MobMixin {
@@ -73,7 +74,7 @@ public abstract class MobMixin {
 
 	@Unique
 	private static void spiders$spiderTick(ServerLevel level, Spider spider, ClimbState state) {
-		((Climber) spider).spiders$brain().tick(level, spider);
+		((Climber) spider).spiders$brain().tick(Objects.requireNonNull(level), spider);
 		spiders$walkOnAfterKill(spider, state.behavior.lastTarget);
 		SpiderHouse.noteTarget(spider, spider.getTarget());
 		state.behavior.lastTarget = spider.getTarget();

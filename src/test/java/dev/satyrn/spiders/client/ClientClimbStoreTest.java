@@ -2,14 +2,13 @@
 // between two ticks takes the short way.
 package dev.satyrn.spiders.client;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import dev.satyrn.spiders.climb.Orientation;
 import dev.satyrn.spiders.path.JumpModel;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientClimbStoreTest {
 	private static final float STEP = 3.0F;

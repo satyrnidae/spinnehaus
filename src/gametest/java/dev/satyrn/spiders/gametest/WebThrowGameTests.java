@@ -2,36 +2,36 @@
 package dev.satyrn.spiders.gametest;
 
 import dev.satyrn.spiders.Climber;
-import dev.satyrn.spiders.mixin.MobAccessor;
-import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.satyrn.spiders.house.FleeToHouseGoal;
 import dev.satyrn.spiders.house.RetreatGoal;
 import dev.satyrn.spiders.house.SpiderHouse;
+import dev.satyrn.spiders.mixin.MobAccessor;
 import dev.satyrn.spiders.web.SpiderWebs;
 import dev.satyrn.spiders.web.WebDecay;
 import dev.satyrn.spiders.web.WebThrowGoal;
+import java.util.Objects;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.monster.spider.Spider;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.Vec3;
-import net.minecraft.core.Direction;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.monster.spider.CaveSpider;
+import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
 import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.absolute;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildFiveBlockGap;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildWebFloor;
-import static dev.satyrn.spiders.gametest.GameTestSupport.floor;
 import static dev.satyrn.spiders.gametest.GameTestSupport.hurtSpiderWithHouse;
 import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
 import static dev.satyrn.spiders.gametest.GameTestSupport.webTarget;
@@ -57,7 +57,6 @@ public class WebThrowGameTests {
 	}
 
 	/** A spider throws no web at a target within 5 blocks. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void spiderThrowsNoWebAtCloseTarget(GameTestHelper helper) {
 		buildWebFloor(helper);
@@ -67,7 +66,6 @@ public class WebThrowGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 80, structure = ARENA)
 	public void spiderThrowsWebAtTarget(GameTestHelper helper) {
 		buildWebFloor(helper);
@@ -81,7 +79,6 @@ public class WebThrowGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void spiderWebThrowHasCooldown(GameTestHelper helper) {
 		buildWebFloor(helper);
@@ -92,7 +89,6 @@ public class WebThrowGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void webLandsInCellAboveFloor(GameTestHelper helper) {
 		buildWebFloor(helper);
@@ -103,7 +99,6 @@ public class WebThrowGameTests {
 	}
 
 	/** A web that hits a block is not a hit on the victim. It must not put a web in the cell of a mob. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void blockedWebDoesNotEntrapVictim(GameTestHelper helper) {
 		buildWebFloor(helper);
@@ -116,7 +111,6 @@ public class WebThrowGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void webOnEntityGivesWeavingAndSlowness(GameTestHelper helper) {
 		buildWebFloor(helper);
@@ -129,7 +123,6 @@ public class WebThrowGameTests {
 	}
 
 	/** A web on an entity puts two cobwebs on the ground around it, like the weaving effect at a death. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void webOnEntityPlacesTwoCobwebsOnTheGround(GameTestHelper helper) {
 		buildWebFloor(helper);
@@ -151,7 +144,6 @@ public class WebThrowGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20)
 	public void webEffectLastsLongerOnHigherDifficulty(GameTestHelper helper) {
 		int easy = SpiderWebs.effectTicks(Difficulty.EASY);
@@ -161,7 +153,6 @@ public class WebThrowGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 100, structure = ARENA)
 	public void thrownWebDecays(GameTestHelper helper) {
 		buildWebFloor(helper);
@@ -175,7 +166,6 @@ public class WebThrowGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void caveSpiderNeverThrowsWeb(GameTestHelper helper) {
 		buildWebFloor(helper);
@@ -184,7 +174,6 @@ public class WebThrowGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void spiderWithRiderNeverThrowsWeb(GameTestHelper helper) {
 		buildWebFloor(helper);
@@ -202,7 +191,6 @@ public class WebThrowGameTests {
 	}
 
 	/** The spider cannot path to a mannequin across the gap. It throws a web before it drops the target. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void spiderThrowsWebAtUnreachableTarget(GameTestHelper helper) {
 		buildFiveBlockGap(helper);
@@ -213,7 +201,7 @@ public class WebThrowGameTests {
 		helper.onEachTick(() -> {
 			thrown[0] |= snowballNear(spider);
 			if (spider.getTarget() != null && spider.getNavigation().isDone()) {
-				spider.getNavigation().moveTo(spider.getTarget(), 1.0);
+				spider.getNavigation().moveTo(Objects.requireNonNull(spider.getTarget()), 1.0);
 			}
 			if (spider.getTarget() == null) {
 				helper.assertTrue(thrown[0] || snowballNear(spider), Component.literal("The spider dropped the target and threw no web"));
@@ -223,7 +211,6 @@ public class WebThrowGameTests {
 	}
 
 	/** A far target that the spider can reach. The goal throws with the chance of each tick. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 100, structure = ARENA)
 	public void spiderThrowsWebAtFarTarget(GameTestHelper helper) {
 		buildWebFloor(helper);
@@ -237,7 +224,6 @@ public class WebThrowGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void spiderAtHouseMayThrowWeb(GameTestHelper helper) {
 		buildWebFloor(helper);
@@ -250,7 +236,6 @@ public class WebThrowGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void spiderAwayFromHouseThrowsWeb(GameTestHelper helper) {
 		buildWebFloor(helper);
@@ -263,7 +248,6 @@ public class WebThrowGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void retreatingSpiderThrowsWebFromFarAway(GameTestHelper helper) {
 		Spider spider = hurtSpiderWithHouse(helper, 0.4);
@@ -282,7 +266,6 @@ public class WebThrowGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 100, structure = ARENA)
 	public void spiderHoldingAtHouseThrowsWebs(GameTestHelper helper) {
 		Spider spider = hurtSpiderWithHouse(helper, 0.8);

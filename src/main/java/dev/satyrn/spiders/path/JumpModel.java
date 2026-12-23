@@ -21,10 +21,13 @@ public final class JumpModel {
 	/** Vertical speed of a path jump at the launch, in blocks per tick. It equals the jump power of a spider. */
 	public static final float LEAP_VERTICAL = 0.42F;
 
-	/** Measured by the game test jumpReachMatchesModel (4.1, 4.8, 5.0 and 5.4 blocks), less 0.5 for the landing and 1 for margin. */
-	/** The reach of a jump at LEAP_SPEED for each drop, measured from the edge of the floor, in blocks. */
+	/**
+	 * The reach of a jump at LEAP_SPEED for each drop, measured from the edge of the floor, in blocks. The game test
+	 * jumpReachMatchesModel measured these values.
+	 */
 	private static final float[] REACH = { 4.1F, 4.8F, 5.0F, 5.4F };
 
+	/** The largest gap to a floor for each drop. It is the reach less 0.5 for the landing and 1 for margin. */
 	private static final int[] MAX_GAP = { 2, 3, 3, 3 };
 
 	/** The largest gap to a wall face. The leap aims at the face, so its reach is longer than the reach to a floor. */
@@ -55,8 +58,11 @@ public final class JumpModel {
 
 	/** The height of the apex of the arc above the launch cell, in blocks. */
 	public static final float APEX = 1.25F;
-	/** The height of the body of the climber, in blocks. */
-	private static final float BODY_HEIGHT = 0.84F;
+	/**
+	 * The height of a spider without the random spawn scale, in blocks. The arc check does not include the scale. The
+	 * scope document lists this as an open problem.
+	 */
+	private static final float BODY_HEIGHT = 0.85F;
 
 	/**
 	 * Returns true if the cells on the arc from the launch cell to the landing cell are free. The arc is a parabola
@@ -75,7 +81,8 @@ public final class JumpModel {
 		int steps = 4 * Math.max(Math.abs(dx), Math.abs(dz));
 		for (int i = 0; i <= steps; i++) {
 			float t = (float) i / steps;
-			// The offsets are relative to the launch cell. A float cannot hold an absolute position far from the origin.
+			// The offsets are relative to the launch cell. A float cannot hold an absolute position far from the
+			// origin.
 			int ox = Mth.floor(0.5F + dx * t);
 			int oz = Mth.floor(0.5F + dz * t);
 			float bottom = -drop * t + 4.0F * APEX * t * (1.0F - t);

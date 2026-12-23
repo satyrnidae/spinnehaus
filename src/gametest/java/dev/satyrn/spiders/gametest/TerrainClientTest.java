@@ -3,11 +3,15 @@
 // of the route, and that the rendered heading does not jump. A person reads the screenshots.
 package dev.satyrn.spiders.gametest;
 
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.client.ClientClimbStore;
 import dev.satyrn.spiders.client.ClimbRenderData;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import org.jspecify.annotations.NonNull;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -17,12 +21,10 @@ import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class TerrainClientTest implements FabricClientGameTest {
-	private static final AABB ARENA = new AABB(-40, 90, -40, 40, 130, 40);
+	private static final @NonNull AABB ARENA =new AABB(-40, 90, -40, 40, 130, 40);
 	/** Hill: the height of the top block of each column above the floor. */
 	private static final int[] HILL = { 0, 0, 1, 1, 2, 3, 3, 4, 3, 2, 2, 1, 0, 0 };
 	private static final int[][] HILL_ROUTE = { { 4, 102 }, { 7, 104 }, { 10, 102 }, { 13, 100 } };
@@ -37,18 +39,22 @@ public final class TerrainClientTest implements FabricClientGameTest {
 	private static final Set<String> normals = ConcurrentHashMap.newKeySet();
 	private static final List<String> surfaces = new CopyOnWriteArrayList<>();
 	private static volatile float maxHeadingJump;
-	/** A turn of the mob is at most 90 degrees in one tick. A heading jump above this is a turn plus a glitch, or two turns. */
+	/**
+	 * A turn of the mob is at most 90 degrees in one tick. A heading jump above this is a turn plus a glitch, or two
+	 * turns.
+	 */
 	private static final float BIG_JUMP = 60.0F;
 	private static volatile int bigJumps;
 	private static Vector3f lastHeading;
 
 	@Override
-	public void runTest(ClientGameTestContext context) {
+	public void runTest(@NonNull ClientGameTestContext context) {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			if (!running || client.level == null) {
+			ClientLevel level = client.level;
+			if (!running || level == null) {
 				return;
 			}
-			for (Spider spider : client.level.getEntitiesOfClass(Spider.class, ARENA)) {
+			for (Spider spider : level.getEntitiesOfClass(Spider.class, ARENA)) {
 				ClimbRenderData data = ClientClimbStore.get(spider.getId(), 1.0F);
 				if (data != null) {
 					Vector3f heading = data.rotation().transform(new Vector3f(0.0F, 0.0F, 1.0F));
@@ -121,7 +127,10 @@ public final class TerrainClientTest implements FabricClientGameTest {
 		return null;
 	}
 
-	/** The same shape as the game test: floor, wall W1, ceiling, wall W2. Barrier walls close the sides of the lane. A barrier is invisible and a spider cannot cling to it. */
+	/**
+	 * The same shape as the game test: floor, wall W1, ceiling, wall W2. Barrier walls close the sides of the lane. A
+	 * barrier is invisible and a spider cannot cling to it.
+	 */
 	private static void wallCeilingWall(ClientGameTestContext context) {
 		try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(true).create()) {
 			prepare(world);
@@ -136,8 +145,8 @@ public final class TerrainClientTest implements FabricClientGameTest {
 			world.getServer().runCommand("tp @a 3 105 -10 0 0");
 			run(context, world, WALL_ROUTE, "wall", 300);
 			List<String> expected = List.of("floor", "wall facing +x", "ceiling", "wall facing -x");
-			// The lane at the top of W2 is as wide as the spider, so the spider may touch the slab top once. The expected
-			// surfaces must come in order, and the first four changes must be exactly the expected ones.
+			// The lane at the top of W2 is as wide as the spider, so the spider may touch the slab top once. The
+			// expected surfaces must come in order, and the first four changes must be exactly the expected ones.
 			if (surfaces.size() < expected.size() || !surfaces.subList(0, expected.size()).equals(expected)) {
 				throw new AssertionError("The spider used the surfaces " + surfaces + " and not " + expected);
 			}

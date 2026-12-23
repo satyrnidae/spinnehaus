@@ -2,11 +2,11 @@
 // Ported from ClimberEntityMixin in Spiders 2.0 by TheCyberBrick (LGPL 2.1) to the 26.3 API.
 package dev.satyrn.spiders.climb;
 
+import dev.satyrn.spiders.mixin.LivingEntityInvoker;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
-
-import dev.satyrn.spiders.mixin.LivingEntityInvoker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -19,9 +19,12 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jspecify.annotations.NonNull;
 
 public final class ClimbPhysics {
 	public static final float VERTICAL_OFFSET = 0.4f;
+	/** The cube of the friction of a normal block, 0.6. Vanilla uses it to set the speed on a slippery block. */
+	private static final float DEFAULT_FRICTION_CUBED = 0.21600002F;
 
 	private ClimbPhysics() {
 	}
@@ -59,6 +62,7 @@ public final class ClimbPhysics {
 
 	/** Returns how far the box can move along the axis, up to the offset, before it touches the other box. */
 	private static double offset(Direction.Axis axis, AABB aabb, AABB other, double offset) {
+		Objects.requireNonNull(axis);
 		for (Direction.Axis across : Direction.Axis.values()) {
 			if (across != axis && !(other.max(across) > aabb.min(across) && other.min(across) < aabb.max(across))) {
 				return offset;
@@ -77,7 +81,6 @@ public final class ClimbPhysics {
 
 	/** Chooses the side of the mob that touches the surface. Runs at the start of each AI step. */
 	public static void updateWalkingSide(Mob mob, ClimbState s, ClimbRules rules) {
-		AABB entityBox = mob.getBoundingBox();
 		double closestFacingDst = Double.MAX_VALUE;
 		Direction closestFacing = null;
 		Vec3 weighting = Vec3.ZERO;
@@ -87,14 +90,7 @@ public final class ClimbPhysics {
 			if (!rules.canAttachToSide(mob, facing)) {
 				continue;
 			}
-			AABB area = entityBox.inflate(0.2f).expandTowards(facing.getStepX() * stickingDistance,
-				facing.getStepY() * stickingDistance, facing.getStepZ() * stickingDistance);
-			double closestDst = Double.MAX_VALUE;
-			for (AABB box : climbableBoxes(mob, rules, area)) {
-				double step = facing.getAxisDirection().getStep();
-				double d = Math.abs(offset(facing.getAxis(), entityBox, box, -step * stickingDistance));
-				closestDst = Math.min(closestDst, d);
-			}
+			double closestDst = surfaceDistance(mob, rules, facing, stickingDistance);
 			if (closestDst < closestFacingDst) {
 				closestFacingDst = closestDst;
 				closestFacing = facing;
@@ -112,6 +108,19 @@ public final class ClimbPhysics {
 			s.groundSide = closestFacing;
 			s.groundDirection = weighting.normalize().add(0, -0.001f, 0).normalize();
 		}
+	}
+
+	/** Returns the distance to the nearest climbable box on the side, or MAX_VALUE if there is none in reach. */
+	private static double surfaceDistance(Mob mob, ClimbRules rules, Direction facing, float stickingDistance) {
+		AABB entityBox = mob.getBoundingBox();
+		AABB area = entityBox.inflate(0.2f).expandTowards(facing.getStepX() * stickingDistance,
+			facing.getStepY() * stickingDistance, facing.getStepZ() * stickingDistance);
+		double step = facing.getAxisDirection().getStep();
+		double closest = Double.MAX_VALUE;
+		for (AABB box : climbableBoxes(mob, rules, area)) {
+			closest = Math.min(closest, Math.abs(offset(facing.getAxis(), entityBox, box, -step * stickingDistance)));
+		}
+		return closest;
 	}
 
 	/** The farthest gap, in blocks, that a placed mob closes to a surface. */
@@ -175,7 +184,7 @@ public final class ClimbPhysics {
 			AABB inclusionBox = new AABB(center, center).inflate(s.collisionsInclusionRange);
 			CollisionSmoothing.Point point = CollisionSmoothing.findClosestPoint(
 				(Consumer<CollisionSmoothing.BoxConsumer>) c -> forEachClimbableBox(mob, rules, inclusionBox, c),
-				pp, pn, s.collisionsSmoothingRange, 0.5f, 1.0f, 0.001f, 20, 0.05f, center);
+				pp, pn, s.collisionsSmoothingRange, center);
 
 			AABB entityBox = mob.getBoundingBox();
 			if (point != null) {
@@ -239,13 +248,8 @@ public final class ClimbPhysics {
 	/** Runs instead of LivingEntity.travel. Returns true if the climber travel replaced the vanilla travel. */
 	public static boolean travel(Mob mob, ClimbState s, ClimbRules rules, Vec3 input) {
 		s.climbingDisabled = false;
-		if (mob.isInWater() && mob.isAffectedByFluids() && !mob.canStandOnFluid(mob.level().getFluidState(mob.blockPosition()))
-			&& !rules.canClimbInWater()) {
-			s.climbingDisabled = true;
-			return false;
-		}
-		if (mob.isInLava() && mob.isAffectedByFluids() && !mob.canStandOnFluid(mob.level().getFluidState(mob.blockPosition()))
-			&& !rules.canClimbInLava()) {
+		boolean sinks = mob.isInWater() && !rules.canClimbInWater() || mob.isInLava() && !rules.canClimbInLava();
+		if (sinks && mob.isAffectedByFluids() && !mob.canStandOnFluid(mob.level().getFluidState(mob.blockPosition()))) {
 			s.climbingDisabled = true;
 			return false;
 		}
@@ -258,7 +262,7 @@ public final class ClimbPhysics {
 		return mob.isNoGravity() ? 0 : ((LivingEntityInvoker) mob).spiders$effectiveGravity();
 	}
 
-	private static Vec3 stickingForce(Mob mob, ClimbState s) {
+	private static @NonNull Vec3 stickingForce(Mob mob, ClimbState s) {
 		double uprightness = Math.max(s.attachmentNormal.y, 0);
 		double gravity = stickingGravity(mob);
 		double force = gravity * uprightness + 0.08D * (1 - uprightness);
@@ -269,7 +273,7 @@ public final class ClimbPhysics {
 		if (!mob.onGround()) {
 			return 1.0f;
 		}
-		BlockPos pos = BlockPos.containing(mob.position()).relative(s.groundSide);
+		BlockPos pos = BlockPos.containing(mob.position()).relative(Objects.requireNonNull(s.groundSide));
 		return rules.blockFriction(mob, pos);
 	}
 
@@ -310,14 +314,15 @@ public final class ClimbPhysics {
 		if (!mob.onGround()) {
 			return ((LivingEntityInvoker) mob).spiders$flyingSpeed();
 		}
-		return friction > 0.6f ? mob.getSpeed() * (0.21600002F / (friction * friction * friction)) : mob.getSpeed();
+		return friction > 0.6f ? mob.getSpeed() * (DEFAULT_FRICTION_CUBED / (friction * friction * friction)) : mob.getSpeed();
 	}
 
 	/**
 	 * Adds the movement input to the motion of the mob, along the surface. Returns the sticking force without its part
 	 * along the surface movement.
 	 */
-	private static Vec3 accelerate(Mob mob, Vec3 movementOffset, float moveSpeed, Vec3 upVector, Vec3 stickingForce) {
+	private static @NonNull Vec3 accelerate(Mob mob, Vec3 movementOffset, float moveSpeed, Vec3 upVector,
+		Vec3 stickingForce) {
 		Vec3 movementDir = probeMovement(mob, movementOffset);
 		Vec3 collisionNormal = probeCollisionNormal(mob, movementDir, upVector);
 
@@ -336,6 +341,7 @@ public final class ClimbPhysics {
 
 	/** Returns the direction in which the mob would move. The mob does not move. */
 	private static Vec3 probeMovement(Mob mob, Vec3 movementOffset) {
+		Objects.requireNonNull(movementOffset);
 		Vec3 start = mob.position();
 		Vec3 motion = mob.getDeltaMovement();
 		mob.move(MoverType.SELF, movementOffset);
@@ -379,8 +385,8 @@ public final class ClimbPhysics {
 	}
 
 	/**
-	 * Slows the motion along the surface by the friction of the block, and across it by the air. Returns the motion before
-	 * the drag.
+	 * Slows the motion along the surface by the friction of the block, and across it by the air. Returns the motion
+	 * before the drag.
 	 */
 	private static Vec3 applyDrag(Mob mob, ClimbState s, ClimbRules rules, Vec3 upVector) {
 		float slipperiness = 0.91f;
@@ -411,9 +417,19 @@ public final class ClimbPhysics {
 
 	private static void attachToNewSurface(Mob mob, ClimbState s, Vec3 upVector, Vec3 motion, boolean detachedX,
 		boolean detachedY, boolean detachedZ) {
-		var stepAttribute = mob.getAttribute(Attributes.STEP_HEIGHT);
+		var stepAttribute = Objects.requireNonNull(mob.getAttribute(Attributes.STEP_HEIGHT));
 		double stepHeight = stepAttribute.getBaseValue();
 		stepAttribute.setBaseValue(0);
+		try {
+			moveOntoSurface(mob, s, upVector, motion, detachedX, detachedY, detachedZ);
+		} finally {
+			stepAttribute.setBaseValue(stepHeight);
+		}
+	}
+
+	/** Moves the box toward the new surface. The mob goes back to its place if it does not reach the surface. */
+	private static void moveOntoSurface(Mob mob, ClimbState s, Vec3 upVector, Vec3 motion, boolean detachedX,
+		boolean detachedY, boolean detachedZ) {
 
 		boolean prevOnGround = mob.onGround();
 		boolean prevHorizontal = mob.horizontalCollision;
@@ -444,8 +460,6 @@ public final class ClimbPhysics {
 			mob.move(MoverType.SELF, attachVector.scale(attachDst));
 		}
 
-		stepAttribute.setBaseValue(stepHeight);
-
 		if (!mob.onGround()) {
 			// Attaching failed, fall back to the previous position
 			mob.setPos(start);
@@ -461,7 +475,6 @@ public final class ClimbPhysics {
 	// ---- move hooks ----
 
 	public static void beforeMove(Mob mob, ClimbState s) {
-		s.preMovePosition = mob.position();
 		s.preMoveY = mob.getY();
 	}
 

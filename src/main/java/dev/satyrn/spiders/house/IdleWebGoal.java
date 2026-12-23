@@ -1,20 +1,20 @@
 // Goal of a spider that rests. By chance it puts a cobweb in a corner, or next to a web of its house.
 package dev.satyrn.spiders.house;
 
+import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.SpidersConfig;
 import dev.satyrn.spiders.web.SpiderWebs;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.DoubleSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.spider.Spider;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
-import dev.satyrn.spiders.Climber;
+import org.jspecify.annotations.Nullable;
 
 public class IdleWebGoal extends Goal {
 	/** The number of cells, from the center of the ovoid outward, that the next web may take. */
@@ -36,14 +36,14 @@ public class IdleWebGoal extends Goal {
 	}
 
 	/** Returns true if the spider may build: it has no target and no rider. */
-	static boolean mayBuild(Mob mob) {
+	static boolean isIdle(Mob mob) {
 		return SpidersConfig.house.enabled && mob.getTarget() == null && !mob.isVehicle() && mob.isAlive()
-			&& !((Climber) mob).spiders$state().behavior.spawnerSpawned;
+			&& !Climber.stateOf(mob).behavior.spawnerSpawned;
 	}
 
 	@Override
 	public boolean canUse() {
-		return this.spider.level() instanceof ServerLevel level && mayBuild(this.spider)
+		return this.spider.level() instanceof ServerLevel level && isIdle(this.spider)
 			&& this.spider.getRandom().nextDouble() < this.chance.getAsDouble()
 			&& level.getGameRules().get(GameRules.MOB_GRIEFING)
 			&& !SpiderHouse.inMineshaft(level, this.spider.blockPosition());
@@ -91,7 +91,8 @@ public class IdleWebGoal extends Goal {
 			return candidates;
 		}
 		for (BlockPos pos : SpiderHouse.ovoid(level, corner)) {
-			if (this.free(level, pos) && this.anchored(level, pos, house) && !SpiderHouse.crowded(level, this.spider, pos)) {
+			Objects.requireNonNull(pos);
+			if (SpiderWebs.canHoldWeb(level.getBlockState(pos)) && this.anchored(level, pos, house) && !SpiderHouse.crowded(level, this.spider, pos)) {
 				candidates.add(pos);
 				if (candidates.size() >= NEXT_CHOICES) {
 					break;
@@ -105,9 +106,10 @@ public class IdleWebGoal extends Goal {
 	 * Returns a free upper corner cell that the body of the spider touches, or null. A spider on a wall rests a little
 	 * below its own cell, so the check covers each cell of the body.
 	 */
-	private BlockPos cornerCell(ServerLevel level) {
+	private @Nullable BlockPos cornerCell(ServerLevel level) {
 		for (BlockPos pos : BlockPos.betweenClosed(this.spider.getBoundingBox().deflate(0.01))) {
-			if (SpiderHouse.wallOf(level, pos) != null && this.free(level, pos)) {
+			Objects.requireNonNull(pos);
+			if (SpiderHouse.wallOf(level, pos) != null && SpiderWebs.canHoldWeb(level.getBlockState(pos))) {
 				return pos.immutable();
 			}
 		}
@@ -116,11 +118,6 @@ public class IdleWebGoal extends Goal {
 
 	private double reach() {
 		return SpidersConfig.house.restDistance + 1.0;
-	}
-
-	private boolean free(ServerLevel level, BlockPos pos) {
-		BlockState state = level.getBlockState(pos);
-		return state.canBeReplaced() && state.getFluidState().isEmpty() && !state.is(Blocks.COBWEB);
 	}
 
 	/** Returns true if the cell has two supports. A web must not float. */

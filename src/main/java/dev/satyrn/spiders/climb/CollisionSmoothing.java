@@ -2,9 +2,8 @@
 // at edges and corners. Ported from Spiders 2.0 by TheCyberBrick (LGPL 2.1).
 package dev.satyrn.spiders.climb;
 
-import java.util.function.Consumer;
-
 import it.unimi.dsi.fastutil.floats.FloatArrays;
+import java.util.function.Consumer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -98,48 +97,48 @@ public final class CollisionSmoothing {
 		}
 	}
 
+	/** The smoothing range of the plane that the normal of the start gives. */
+	private static final float PLANE_SMOOTHING_RANGE = 0.5f;
+	private static final float BOX_SCALE = 1.0f;
+	/** The step of the numeric gradient. */
+	private static final float GRADIENT_STEP = 0.001f;
+	private static final int ITERATIONS = 20;
+	/** The distance to the surface at which the search stops. */
+	private static final float THRESHOLD = 0.05f;
+
+	/** The plane and the smoothing of one search. The start of the plane is relative to the center of the search. */
+	private record Field(Boxes boxes, float px, float py, float pz, float pnx, float pny, float pnz, float range) {
+		float distance(float x, float y, float z) {
+			return sampleSdf(this.boxes.erx, this.boxes.ery, this.boxes.erz, this.boxes.ecx, this.boxes.ecy, this.boxes.ecz,
+				this.boxes.size, this.px, this.py, this.pz, this.pnx, this.pny, this.pnz, x, y, z, this.range,
+				1.0f / this.range, PLANE_SMOOTHING_RANGE, 1.0f / PLANE_SMOOTHING_RANGE);
+		}
+	}
+
 	/** Searches the closest point. The consumer supplies all candidate boxes. Returns null if none is close. */
 	public static @Nullable Point findClosestPoint(Consumer<BoxConsumer> source, Vec3 pp, Vec3 pn,
-		float smoothingRange, float planeSmoothingRange, float boxScale, float dx, int iters, float threshold, Vec3 p) {
-		Boxes boxes = new Boxes(p, boxScale);
+		float smoothingRange, Vec3 p) {
+		Boxes boxes = new Boxes(p, BOX_SCALE);
 		source.accept(boxes);
 		if (boxes.size == 0) {
 			return null;
 		}
-		float halfThreshold = threshold * 0.5f;
-		float plx = (float) (pp.x - p.x);
-		float ply = (float) (pp.y - p.y);
-		float plz = (float) (pp.z - p.z);
-		float pnx = (float) pn.x;
-		float pny = (float) pn.y;
-		float pnz = (float) pn.z;
+		Field field = new Field(boxes, (float) (pp.x - p.x), (float) (pp.y - p.y), (float) (pp.z - p.z),
+			(float) pn.x, (float) pn.y, (float) pn.z, smoothingRange);
+		float halfThreshold = THRESHOLD * 0.5f;
 		float px = 0.0f;
 		float py = 0.0f;
 		float pz = 0.0f;
-		float invSmoothingRange = 1.0f / smoothingRange;
-		float invPlaneSmoothingRange = 1.0f / planeSmoothingRange;
-		for (int j = 0; j < iters; j++) {
-			float dst = sampleSdf(boxes.erx, boxes.ery, boxes.erz, boxes.ecx, boxes.ecy, boxes.ecz, boxes.size,
-				plx, ply, plz, pnx, pny, pnz, px, py, pz, smoothingRange, invSmoothingRange, planeSmoothingRange,
-				invPlaneSmoothingRange);
-			float fx1 = sampleSdf(boxes.erx, boxes.ery, boxes.erz, boxes.ecx, boxes.ecy, boxes.ecz, boxes.size,
-				plx, ply, plz, pnx, pny, pnz, px + dx, py, pz, smoothingRange, invSmoothingRange,
-				planeSmoothingRange, invPlaneSmoothingRange);
-			float fy1 = sampleSdf(boxes.erx, boxes.ery, boxes.erz, boxes.ecx, boxes.ecy, boxes.ecz, boxes.size,
-				plx, ply, plz, pnx, pny, pnz, px, py + dx, pz, smoothingRange, invSmoothingRange,
-				planeSmoothingRange, invPlaneSmoothingRange);
-			float fz1 = sampleSdf(boxes.erx, boxes.ery, boxes.erz, boxes.ecx, boxes.ecy, boxes.ecz, boxes.size,
-				plx, ply, plz, pnx, pny, pnz, px, py, pz + dx, smoothingRange, invSmoothingRange,
-				planeSmoothingRange, invPlaneSmoothingRange);
-			float gx = dst - fx1;
-			float gy = dst - fy1;
-			float gz = dst - fz1;
+		for (int j = 0; j < ITERATIONS; j++) {
+			float dst = field.distance(px, py, pz);
+			float gx = dst - field.distance(px + GRADIENT_STEP, py, pz);
+			float gy = dst - field.distance(px, py + GRADIENT_STEP, pz);
+			float gz = dst - field.distance(px, py, pz + GRADIENT_STEP);
 			float m = invSqrt(gx * gx + gy * gy + gz * gz);
 			gx *= m;
 			gy *= m;
 			gz *= m;
-			if (Float.isNaN(gx) || Float.isNaN(gy) || Float.isNaN(gz) || Float.isNaN(px) || Float.isNaN(py)
-				|| Float.isNaN(pz)) {
+			if (notANumber(gx, gy, gz) || notANumber(px, py, pz)) {
 				return null;
 			}
 			float absDst = Math.abs(dst);
@@ -147,10 +146,14 @@ public final class CollisionSmoothing {
 			px += gx * step;
 			py += gy * step;
 			pz += gz * step;
-			if (absDst < threshold) {
+			if (absDst < THRESHOLD) {
 				return new Point(new Vec3(p.x + px, p.y + py, p.z + pz), new Vec3(-gx, -gy, -gz).normalize());
 			}
 		}
 		return null;
+	}
+
+	private static boolean notANumber(float x, float y, float z) {
+		return Float.isNaN(x) || Float.isNaN(y) || Float.isNaN(z);
 	}
 }
