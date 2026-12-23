@@ -6,9 +6,11 @@ import dev.satyrn.spiders.client.ClimbRenderStateHolder;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(LivingEntityRenderState.class)
 public abstract class LivingEntityRenderStateMixin implements ClimbRenderStateHolder {
+	@Unique
 	private @Nullable ClimbRenderData spiders$climbData;
 
 	@Override

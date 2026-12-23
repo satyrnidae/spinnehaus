@@ -56,7 +56,7 @@ wants this for chase pathing only. The user gave two sketches:
    - the landing cell is free and supported (a floor, or a wall face on the side of the landing),
    - the arc cells are free, for a straight line with an apex of about 1.25 blocks above the launch,
    - the landing is not a cell that a walk or drop move already reaches.
-   The cost is the distance plus `JUMP_MALUS` (about 8) plus 0.2 for each block of drop.
+   The cost is the distance plus `JUMP_MALUS` (2) plus 0.2 for each block of drop.
 4. Execution. `SurfaceNavigation` treats the JUMP node as a hard target. The spider moves to the launch cell and
    faces the landing. When it is at the edge, the move control calls the jump with a direction that gives the needed
    horizontal speed for the gap. In the air the move control keeps the heading. After the landing, the path

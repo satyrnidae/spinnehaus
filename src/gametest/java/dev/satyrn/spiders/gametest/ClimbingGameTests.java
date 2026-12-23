@@ -1,39 +1,91 @@
 // Game tests for climbing: name rewrite, hitbox, walls, ceilings, corners and settling.
 package dev.satyrn.spiders.gametest;
 
+import dev.satyrn.spiders.Climber;
+import dev.satyrn.spiders.climb.ClimbPhysics;
+import dev.satyrn.spiders.climb.ClimbState;
+import dev.satyrn.spiders.control.ClimberMoveControl;
+import dev.satyrn.spiders.gametest.mixin.EntityStepAccessor;
+import dev.satyrn.spiders.net.NameRewrite;
+import dev.satyrn.spiders.path.SurfaceNavigation;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
-import dev.satyrn.spiders.Climber;
-import dev.satyrn.spiders.climb.ClimbState;
-import dev.satyrn.spiders.path.SurfaceNavigation;
-import dev.satyrn.spiders.net.NameRewrite;
+import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.syncher.SynchedEntityData.DataValue;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import dev.satyrn.spiders.mixin.EntityAccessor;
-import java.util.function.BooleanSupplier;
-import net.minecraft.core.Direction;
-import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.animal.pig.Pig;
+import org.jspecify.annotations.NonNull;
 import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.absolute;
+import static dev.satyrn.spiders.gametest.GameTestSupport.buildLane;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildOverhang;
 import static dev.satyrn.spiders.gametest.GameTestSupport.floor;
 import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
 import static dev.satyrn.spiders.gametest.GameTestSupport.isolate;
-import static dev.satyrn.spiders.gametest.GameTestSupport.surface;
+import static dev.satyrn.spiders.gametest.GameTestSupport.keepWalkingTo;
+import static dev.satyrn.spiders.gametest.GameTestSupport.recordSurface;
 
 public class ClimbingGameTests {
+	/** The move onto a new surface sets the step height to 0. A failure in the move must not keep that value. */
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void failedSurfaceChangeRestoresStepHeight(GameTestHelper helper) throws ReflectiveOperationException {
+		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
+		double before = spider.getAttributeBaseValue(Attributes.STEP_HEIGHT);
+		ClimbState state = new ClimbState();
+		// The move reads this vector first, so the null makes it fail.
+		state.prevAttachedSides = null;
+		Method attach = ClimbPhysics.class.getDeclaredMethod("attachToNewSurface", Mob.class, ClimbState.class,
+			Vec3.class, Vec3.class, boolean.class, boolean.class, boolean.class);
+		attach.setAccessible(true);
+		boolean failed = false;
+		try {
+			attach.invoke(null, spider, state, new Vec3(0, 1, 0), Vec3.ZERO, true, false, false);
+		} catch (InvocationTargetException e) {
+			failed = true;
+		}
+		helper.assertTrue(failed, Component.literal("The move did not fail"));
+		double after = spider.getAttributeBaseValue(Attributes.STEP_HEIGHT);
+		helper.assertTrue(after == before, Component.literal("The step height is " + after));
+		helper.succeed();
+	}
+
+	/**
+	 * A spider on a floor steers straight at a target in front of it. The floor offset must not pull it to the side.
+	 */
+	@GameTest(maxTicks = 40, structure = ARENA)
+	public void floorOffsetDoesNotPullSideways(GameTestHelper helper) {
+		Spider spider = idleSpider(helper, 4.5, 0, 2.5);
+		helper.runAfterDelay(10, () -> {
+			helper.assertTrue(spider.onGround(), Component.literal("The spider is not on the floor"));
+			ClimberMoveControl<?> control = (ClimberMoveControl<?>) spider.getMoveControl();
+			spider.setYRot(0.0F);
+			control.setWantedPosition(spider.getX(), spider.getY(), spider.getZ() + 2.0, spider.blockPosition().below(),
+				Direction.DOWN, 1.0);
+			control.tick();
+			float yaw = Mth.wrapDegrees(spider.getYRot());
+			helper.assertTrue(Math.abs(yaw) < 0.5F, Component.literal("The spider turned to " + yaw + " degrees"));
+			helper.succeed();
+		});
+	}
+
 	private static String clientName(Packet<?> packet) {
 		if (!(packet instanceof ClientboundSetEntityDataPacket data)) {
 			return null;
@@ -47,7 +99,6 @@ public class ClimbingGameTests {
 		return null;
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20)
 	public void ceilingSpiderGetsFlipName(GameTestHelper helper) {
 		Spider spider = helper.spawn(EntityTypes.SPIDER, new BlockPos(3, 1, 3));
@@ -56,12 +107,12 @@ public class ClimbingGameTests {
 		Packet<?> out = NameRewrite.apply(NameRewrite.nameData(spider), id -> helper.getLevel().getEntity(id));
 		helper.assertTrue(NameRewrite.FLIP_NAME.equals(clientName(out)),
 			Component.literal("The client name is " + clientName(out)));
-		helper.assertTrue("Alice".equals(spider.getCustomName().getString()),
+		Component name = spider.getCustomName();
+		helper.assertTrue(name != null && "Alice".equals(name.getString()),
 			Component.literal("The server lost the real name"));
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20)
 	public void floorSpiderKeepsRealName(GameTestHelper helper) {
 		Spider spider = helper.spawn(EntityTypes.SPIDER, new BlockPos(3, 1, 3));
@@ -71,7 +122,6 @@ public class ClimbingGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20)
 	public void spiderHasReducedHitbox(GameTestHelper helper) {
 		Spider spider = helper.spawn(EntityTypes.SPIDER, new BlockPos(3, 1, 3));
@@ -82,7 +132,6 @@ public class ClimbingGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 100, structure = ARENA)
 	public void spiderTakesNoFallDamage(GameTestHelper helper) {
 		isolate(helper, 0, 1, 9, 3);
@@ -98,7 +147,6 @@ public class ClimbingGameTests {
 	}
 
 	/** A spider that climbs a wall of 8 blocks must play step sounds. Vanilla counts only the horizontal distance. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 120, structure = ARENA)
 	public void spiderStepsOnWall(GameTestHelper helper) {
 		isolate(helper, 0, 1, 9, 3);
@@ -110,11 +158,11 @@ public class ClimbingGameTests {
 		}
 		Spider spider = idleSpider(helper, 5.5, 0, 2.5);
 		spider.setYRot(-90.0F);
-		float[] last = { ((EntityAccessor) spider).spiders$nextStep() };
+		float[] last = { ((EntityStepAccessor) spider).spiderstest$nextStep() };
 		int[] wallSteps = { 0 };
 		helper.onEachTick(() -> {
 			((MoveControl<?>) spider.getMoveControl()).strafe(1.0F, 0.0F);
-			float next = ((EntityAccessor) spider).spiders$nextStep();
+			float next = ((EntityStepAccessor) spider).spiderstest$nextStep();
 			if (next != last[0] && Math.abs(((Climber) spider).spiders$state().attachmentNormal.y) < 0.3) {
 				wallSteps[0]++;
 			}
@@ -128,8 +176,9 @@ public class ClimbingGameTests {
 		});
 	}
 
-	/** A spider that walks on a ceiling must play step sounds. Vanilla needs onGround, which is false against a ceiling. */
-	@SuppressWarnings("unused")
+	/**
+	 * A spider that walks on a ceiling must play step sounds. Vanilla needs onGround, which is false against a ceiling.
+	 */
 	@GameTest(maxTicks = 220, structure = ARENA)
 	public void spiderStepsOnCeiling(GameTestHelper helper) {
 		isolate(helper, 0, 1, 14, 3);
@@ -140,11 +189,11 @@ public class ClimbingGameTests {
 		floor(helper, 0, 14, 1, 3, 5);
 		Spider spider = idleSpider(helper, 5.5, 0, 2.5);
 		spider.setYRot(-90.0F);
-		float[] last = { ((EntityAccessor) spider).spiders$nextStep() };
+		float[] last = { ((EntityStepAccessor) spider).spiderstest$nextStep() };
 		int[] ceilingSteps = { 0 };
 		helper.onEachTick(() -> {
 			((MoveControl<?>) spider.getMoveControl()).strafe(1.0F, 0.0F);
-			float next = ((EntityAccessor) spider).spiders$nextStep();
+			float next = ((EntityStepAccessor) spider).spiderstest$nextStep();
 			if (next != last[0] && ((Climber) spider).spiders$state().attachmentNormal.y < -0.95) {
 				ceilingSteps[0]++;
 			}
@@ -161,7 +210,6 @@ public class ClimbingGameTests {
 	 * A pool of 3 blocks depth with a stone overhang at the top of the water. The spider starts under the overhang, the
 	 * target stands on the shore.
 	 */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void spiderLeavesWaterFromUnderOverhang(GameTestHelper helper) {
 		isolate(helper, 0, 1, 9, 3);
@@ -177,14 +225,12 @@ public class ClimbingGameTests {
 		pig.setNoAi(true);
 		Spider spider = helper.spawn(EntityTypes.SPIDER, new Vec3(5.5, 0.5, 2.5));
 		spider.setTarget(pig);
-		helper.runAfterDelay(300, () -> {
-			helper.assertTrue(spider.getX() < helper.absoluteVec(new Vec3(2.0, 0, 0)).x,
-				Component.literal("The spider is at " + spider.position() + " and in water " + spider.isInWater()));
-			helper.succeed();
-		});
+		// The test passes when the spider reaches the shore. After it kills the pig, it may stroll back onto the
+		// overhang.
+		helper.succeedWhen(() -> helper.assertTrue(spider.getX() < helper.absoluteVec(new Vec3(2.0, 0, 0)).x,
+			Component.literal("The spider is at " + spider.position() + " and in water " + spider.isInWater())));
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 60)
 	public void spiderStaysOnFloor(GameTestHelper helper) {
 		for (int x = 0; x <= 6; x++) {
@@ -204,7 +250,6 @@ public class ClimbingGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 140, structure = ARENA)
 	public void spiderClimbsWall(GameTestHelper helper) {
 		for (int x = 0; x <= 12; x++) {
@@ -249,7 +294,6 @@ public class ClimbingGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 200)
 	public void spiderStopsAnimatingWhenStoppedOnWall(GameTestHelper helper) {
 		for (int x = 0; x <= 12; x++) {
@@ -282,24 +326,22 @@ public class ClimbingGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 900, structure = ARENA)
 	public void spiderClimbsWallCeilingAndEndFace(GameTestHelper helper) {
 		// Floor, up the west face of W, left along the ceiling, around the end of the slab (a convex turn), and up.
 		buildOverhang(helper);
 		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
-		BlockPos target = helper.absolutePos(new BlockPos(2, 7, 2));
+		walkRoute(helper, spider, helper.absolutePos(new BlockPos(2, 7, 2)),
+			List.of("floor", "wall facing -x", "ceiling", "wall facing -x"));
+	}
+
+	/** Walks the spider to the target. The test passes there if the spider used these surfaces in this order. */
+	private static void walkRoute(GameTestHelper helper, Spider spider, BlockPos target, List<String> expected) {
 		List<String> surfaces = new ArrayList<>();
 		helper.onEachTick(() -> {
-			String surface = surface(((Climber) spider).spiders$state().attachmentNormal);
-			if (surface != null && (surfaces.isEmpty() || !surfaces.get(surfaces.size() - 1).equals(surface))) {
-				surfaces.add(surface);
-			}
-			if (spider.getNavigation().isDone()) {
-				spider.getNavigation().moveTo(target.getX() + 0.5, target.getY(), target.getZ() + 0.5, 1.0);
-			}
-			if (spider.position().distanceTo(Vec3.atBottomCenterOf(target)) < 1.2) {
-				List<String> expected = List.of("floor", "wall facing -x", "ceiling", "wall facing -x");
+			recordSurface(spider, surfaces);
+			keepWalkingTo(spider, target);
+			if (spider.position().distanceTo(Vec3.atBottomCenterOf(Objects.requireNonNull(target))) < 1.2) {
 				helper.assertTrue(surfaces.equals(expected), Component.literal("The spider used the surfaces " + surfaces));
 				helper.succeed();
 			}
@@ -307,10 +349,9 @@ public class ClimbingGameTests {
 	}
 
 	/**
-	 * The spider climbs a wall, crosses the underside of a ceiling, goes up the end face of the slab, and then goes across
-	 * a concave corner onto a perpendicular wall. It must not stop at the corner.
+	 * The spider climbs a wall, crosses the underside of a ceiling, goes up the end face of the slab, and then goes
+	 * across a concave corner onto a perpendicular wall. It must not stop at the corner.
 	 */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 900, structure = ARENA)
 	public void spiderRoundsConcaveCornerAfterCeiling(GameTestHelper helper) {
 		buildOverhang(helper);
@@ -322,9 +363,7 @@ public class ClimbingGameTests {
 		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
 		BlockPos target = helper.absolutePos(new BlockPos(1, 7, 3));
 		helper.onEachTick(() -> {
-			if (spider.getNavigation().isDone()) {
-				spider.getNavigation().moveTo(target.getX() + 0.5, target.getY(), target.getZ() + 0.5, 1.0);
-			}
+			keepWalkingTo(spider, target);
 			if (spider.position().distanceTo(Vec3.atBottomCenterOf(target)) < 1.2) {
 				helper.succeed();
 			}
@@ -337,16 +376,7 @@ public class ClimbingGameTests {
 	 * W2 has no blocks below y=3.
 	 */
 	static void buildTetromino(GameTestHelper helper) {
-		for (int x = 0; x <= 6; x++) {
-			for (int z = 0; z <= 4; z++) {
-				helper.setBlock(new BlockPos(x, -1, z), Blocks.STONE);
-			}
-			// Barrier walls along the lane. A spider cannot cling to a barrier, so it cannot leave by the barrier of the structure.
-			for (int y = 0; y <= 9; y++) {
-				helper.setBlock(new BlockPos(x, y, 0), Blocks.BARRIER);
-				helper.setBlock(new BlockPos(x, y, 4), Blocks.BARRIER);
-			}
-		}
+		buildLane(helper, 6, 9);
 		for (int z = 1; z <= 3; z++) {
 			for (int y = 0; y <= 3; y++) {
 				helper.setBlock(new BlockPos(1, y, z), Blocks.STONE);
@@ -361,32 +391,16 @@ public class ClimbingGameTests {
 		}
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 900, structure = ARENA)
 	public void spiderClimbsFloorWallCeilingWall(GameTestHelper helper) {
 		// The spider starts on the floor, walks across it, climbs W1, crosses the ceiling, and climbs W2. It paths to
 		// the final target only. The surfaces must come in this order, and none may repeat.
 		buildTetromino(helper);
 		Spider spider = idleSpider(helper, 4.5, 0, 2.5);
-		BlockPos target = helper.absolutePos(new BlockPos(4, 6, 2));
-		List<String> surfaces = new ArrayList<>();
-		helper.onEachTick(() -> {
-			String surface = surface(((Climber) spider).spiders$state().attachmentNormal);
-			if (surface != null && (surfaces.isEmpty() || !surfaces.get(surfaces.size() - 1).equals(surface))) {
-				surfaces.add(surface);
-			}
-			if (spider.getNavigation().isDone()) {
-				spider.getNavigation().moveTo(target.getX() + 0.5, target.getY(), target.getZ() + 0.5, 1.0);
-			}
-			if (spider.position().distanceTo(Vec3.atBottomCenterOf(target)) < 1.2) {
-				List<String> expected = List.of("floor", "wall facing +x", "ceiling", "wall facing -x");
-				helper.assertTrue(surfaces.equals(expected), Component.literal("The spider used the surfaces " + surfaces));
-				helper.succeed();
-			}
-		});
+		walkRoute(helper, spider, helper.absolutePos(new BlockPos(4, 6, 2)),
+			List.of("floor", "wall facing +x", "ceiling", "wall facing -x"));
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 80)
 	public void spiderWalksOnFloor(GameTestHelper helper) {
 		for (int x = 0; x <= 12; x++) {
@@ -411,7 +425,6 @@ public class ClimbingGameTests {
 	 * A spider that makes no progress toward a destination gives up the path after a number of attempts. It does not
 	 * path to the same destination again for a while. A spider without speed stands for the test.
 	 */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 500, structure = ARENA)
 	public void spiderGivesUpStalledPath(GameTestHelper helper) {
 		isolate(helper, 0, 1, 20, 3);
@@ -420,7 +433,7 @@ public class ClimbingGameTests {
 		BlockPos goal = absolute(helper, 14, 0, 2);
 		helper.assertTrue(spider.getNavigation().moveTo(goal.getX() + 0.5, goal.getY(), goal.getZ() + 0.5, 1.0),
 			Component.literal("The spider found no path"));
-		spider.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.0);
+		Objects.requireNonNull(spider.getAttribute(Attributes.MOVEMENT_SPEED)).setBaseValue(0.0);
 		// Three stalls of 40 ticks end the path at about tick 130. The ban lasts 200 ticks.
 		helper.runAfterDelay(200, () -> {
 			helper.assertTrue(spider.getNavigation().isDone(), Component.literal("The spider still follows the stalled path"));
@@ -431,10 +444,9 @@ public class ClimbingGameTests {
 	}
 
 	/**
-	 * A spider in an alcove of 1 block width and 2 blocks height reaches the top of the wall. The only way out is up the
-	 * back wall, along the ceiling of the alcove, around its lip and up the face of the wall.
+	 * A spider in an alcove of 1 block width and 2 blocks height reaches the top of the wall. The only way out is up
+	 * the back wall, along the ceiling of the alcove, around its lip and up the face of the wall.
 	 */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 600, structure = ARENA)
 	public void spiderLeavesAlcoveUpTheWall(GameTestHelper helper) {
 		isolate(helper, 0, 1, 10, 3);
@@ -448,7 +460,7 @@ public class ClimbingGameTests {
 			}
 		}
 		Spider spider = idleSpider(helper, 7.5, 0, 2.5);
-		BlockPos goal = absolute(helper, 8, 6, 2);
+		@NonNull BlockPos goal = absolute(helper, 8, 6, 2);
 		helper.runAfterDelay(10, () -> {
 			spider.getNavigation().moveTo(goal.getX() + 0.5, goal.getY(), goal.getZ() + 0.5, 1.0);
 		});
@@ -487,7 +499,7 @@ public class ClimbingGameTests {
 				anchor[0] = spider.position();
 				side[0] = state.groundSide;
 			}
-			drift[0] = Math.max(drift[0], spider.position().distanceTo(anchor[0]));
+			drift[0] = Math.max(drift[0], anchor[0].distanceTo(spider.position()));
 			if (state.groundSide != side[0]) {
 				sideChanges[0]++;
 				side[0] = state.groundSide;
@@ -500,7 +512,6 @@ public class ClimbingGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void spiderSettlesOnCeiling(GameTestHelper helper) {
 		buildOverhang(helper);
@@ -515,7 +526,6 @@ public class ClimbingGameTests {
 	}
 
 	/** A spider with all of its goals and no target on a ceiling. The data shows how far it walks and where it ends. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 500, structure = ARENA)
 	public void spiderWithGoalsSettlesOnCeiling(GameTestHelper helper) {
 		buildOverhang(helper);
@@ -537,7 +547,7 @@ public class ClimbingGameTests {
 				}
 				return;
 			}
-			travelled[0] += spider.position().distanceTo(last[0]);
+			travelled[0] += last[0].distanceTo(spider.position());
 			last[0] = spider.position();
 			if (spider.tickCount - armedTick[0] == 300) {
 				helper.assertTrue(travelled[0] < 6.0, Component.literal("The spider walked " + travelled[0]
@@ -547,7 +557,6 @@ public class ClimbingGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void spiderSettlesOnWall(GameTestHelper helper) {
 		buildOverhang(helper);
@@ -563,7 +572,6 @@ public class ClimbingGameTests {
 	}
 
 	/** A spider on one wall follows a path around an inside corner to the second wall at the same height. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 500, structure = ARENA)
 	public void spiderRoundsInsideCorner(GameTestHelper helper) {
 		isolate(helper, 0, 1, 10, 6);

@@ -3,18 +3,20 @@ package dev.satyrn.spiders.web;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.satyrn.spiders.SpidersMod;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
+import org.jspecify.annotations.NonNull;
 
 public class WebDecay extends SavedData {
 	/** The time in ticks between two checks of the list. */
@@ -22,14 +24,17 @@ public class WebDecay extends SavedData {
 
 	public record Entry(BlockPos pos, long expiry) {
 		public static final Codec<Entry> CODEC = RecordCodecBuilder.create(i -> i.group(
-			BlockPos.CODEC.fieldOf("pos").forGetter(Entry::pos),
-			Codec.LONG.fieldOf("expiry").forGetter(Entry::expiry)).apply(i, Entry::new));
+			BlockPos.CODEC.fieldOf("pos").forGetter(e -> e.pos()),
+			Codec.LONG.fieldOf("expiry").forGetter(e -> e.expiry()))
+			.apply(i, (pos, expiry) -> new Entry(pos, Objects.requireNonNull(expiry))));
 	}
 
-	public static final Codec<WebDecay> CODEC = RecordCodecBuilder.create(i -> i.group(
-		Entry.CODEC.listOf().optionalFieldOf("webs", List.of()).forGetter(WebDecay::entries)).apply(i, WebDecay::new));
-	public static final SavedDataType<WebDecay> TYPE = new SavedDataType<>(
-		Identifier.fromNamespaceAndPath("spiders", "web_decay"), WebDecay::new, CODEC, DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
+	public static final @NonNull Codec<@NonNull WebDecay> CODEC =
+		Objects.requireNonNull(RecordCodecBuilder.create(i -> i
+			.group(Entry.CODEC.listOf().optionalFieldOf("webs", List.of()).forGetter(d -> d.entries()))
+			.apply(i, WebDecay::new)));
+	public static final @NonNull SavedDataType<@NonNull WebDecay> TYPE = new SavedDataType<>(
+		SpidersMod.id("web_decay"), WebDecay::new, CODEC, DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
 
 	private final Map<BlockPos, Long> webs = new HashMap<>();
 
@@ -63,6 +68,7 @@ public class WebDecay extends SavedData {
 	}
 
 	/** Removes the webs that are past their time, and the entries of webs that a player or a block removed. */
+	@SuppressWarnings("deprecation")
 	public void tick(ServerLevel level) {
 		if (this.webs.isEmpty() || level.getGameTime() % CHECK_INTERVAL != 0) {
 			return;
@@ -71,15 +77,16 @@ public class WebDecay extends SavedData {
 		Iterator<Map.Entry<BlockPos, Long>> it = this.webs.entrySet().iterator();
 		while (it.hasNext()) {
 			Map.Entry<BlockPos, Long> entry = it.next();
-			if (!level.hasChunkAt(entry.getKey())) {
+			BlockPos pos = Objects.requireNonNull(entry.getKey());
+			if (!level.hasChunkAt(pos)) {
 				continue;
 			}
-			boolean web = level.getBlockState(entry.getKey()).is(Blocks.COBWEB);
+			boolean web = level.getBlockState(pos).is(Blocks.COBWEB);
 			if (!web) {
 				it.remove();
 				this.setDirty();
 			} else if (entry.getValue() <= now) {
-				level.destroyBlock(entry.getKey(), false);
+				level.destroyBlock(pos, false);
 				it.remove();
 				this.setDirty();
 			}

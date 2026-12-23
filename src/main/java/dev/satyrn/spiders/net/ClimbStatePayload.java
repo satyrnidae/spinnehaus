@@ -2,17 +2,18 @@
 // A client without the mod never receives it.
 package dev.satyrn.spiders.net;
 
+import dev.satyrn.spiders.SpidersMod;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.NonNull;
 
 public record ClimbStatePayload(int entityId, float normalX, float normalY, float normalZ, float offsetX,
 	float offsetY, float offsetZ, float bodyYaw, float jumpPose) implements CustomPacketPayload {
-	public static final Type<ClimbStatePayload> TYPE =
-		new Type<>(Identifier.fromNamespaceAndPath("spiders", "climb_state"));
+	public static final @NonNull Type<ClimbStatePayload> TYPE =
+		new Type<>(SpidersMod.id("climb_state"));
 
-	public static final StreamCodec<RegistryFriendlyByteBuf, ClimbStatePayload> CODEC =
+	public static final @NonNull StreamCodec<RegistryFriendlyByteBuf, ClimbStatePayload> CODEC =
 		StreamCodec.of(ClimbStatePayload::write, ClimbStatePayload::read);
 
 	private static void write(RegistryFriendlyByteBuf buf, ClimbStatePayload p) {
@@ -33,7 +34,7 @@ public record ClimbStatePayload(int entityId, float normalX, float normalY, floa
 	}
 
 	@Override
-	public Type<? extends CustomPacketPayload> type() {
+	public @NonNull Type<? extends CustomPacketPayload> type() {
 		return TYPE;
 	}
 }

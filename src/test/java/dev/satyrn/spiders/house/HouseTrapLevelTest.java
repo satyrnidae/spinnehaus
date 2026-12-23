@@ -1,9 +1,8 @@
 // Tests the debuff levels of a mob that stays in a house web.
 package dev.satyrn.spiders.house;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class HouseTrapLevelTest {
 	@Test

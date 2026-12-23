@@ -1,34 +1,36 @@
 // Game tests for the trap of a house: effects on trapped mobs, kills and the buff of the spider.
 package dev.satyrn.spiders.gametest;
 
-import java.util.List;
-import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.satyrn.spiders.house.HouseRegistry;
 import dev.satyrn.spiders.house.SpiderHouse;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.monster.spider.Spider;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.Vec3;
-import java.util.UUID;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.monster.spider.CaveSpider;
+import net.minecraft.world.entity.monster.spider.Spider;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.absolute;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildHouseRoom;
 import static dev.satyrn.spiders.gametest.GameTestSupport.caveSpider;
+import static dev.satyrn.spiders.gametest.GameTestSupport.caveSpiderPair;
 import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
+import static dev.satyrn.spiders.gametest.GameTestSupport.webTarget;
 
 public class HouseTrapGameTests {
 	/** The kills stop at 6, survive a change of the cells and a save, and vanish when the house is abandoned. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void houseKillsCapPersistAndVanishOnAbandon(GameTestHelper helper) {
 		BlockPos cell = absolute(helper, 2, 2, 2);
@@ -39,10 +41,10 @@ public class HouseTrapGameTests {
 			registry.recordKill(owner);
 		}
 		helper.assertTrue(registry.kills(owner) == 6, Component.literal("The kills are " + registry.kills(owner)));
-		registry.set(owner, List.of(cell, cell.above()));
+		registry.set(owner, List.<BlockPos>of(cell, cell.above()));
 		helper.assertTrue(registry.kills(owner) == 6, Component.literal("A change of cells cleared the kills"));
 		Tag tag = HouseRegistry.CODEC.encodeStart(NbtOps.INSTANCE, registry).getOrThrow();
-		HouseRegistry loaded = HouseRegistry.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow();
+		HouseRegistry loaded = Objects.requireNonNull(HouseRegistry.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow());
 		helper.assertTrue(loaded.kills(owner) == 6, Component.literal("The save lost the kills"));
 		registry.abandon(owner, 100L);
 		helper.assertTrue(registry.kills(owner) == 0, Component.literal("An abandoned house keeps its kills"));
@@ -53,15 +55,11 @@ public class HouseTrapGameTests {
 	}
 
 	/** The members of a shared house share its kills. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void sharedHouseSharesKills(GameTestHelper helper) {
-		buildHouseRoom(helper);
-		CaveSpider first = caveSpider(helper, 2.5, 0, 2.5);
-		CaveSpider second = caveSpider(helper, 4.5, 0, 2.5);
-		BlockPos cell = absolute(helper, 2, 2, 2);
-		helper.getLevel().setBlockAndUpdate(cell, Blocks.COBWEB.defaultBlockState());
-		SpiderHouse.add(first, cell);
+		GameTestSupport.CaveSpiderPair pair = caveSpiderPair(helper);
+		CaveSpider first = pair.first();
+		CaveSpider second = pair.second();
 		HouseRegistry registry = HouseRegistry.get(helper.getLevel());
 		registry.recordKill(first.getUUID());
 		SpiderHouse.joinShared(helper.getLevel(), second);
@@ -71,7 +69,10 @@ public class HouseTrapGameTests {
 		helper.succeed();
 	}
 
-	/** A pig that stands with its eyes in a web of an active house at (x, 0, 2.5). The web is a cell of the house of the owner. */
+	/**
+	 * A pig that stands with its eyes in a web of an active house at (x, 0, 2.5). The web is a cell of the house of the
+	 * owner.
+	 */
 	private static Pig trappedPig(GameTestHelper helper, Spider owner, double x) {
 		Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(x, 0, 2.5));
 		pig.setNoAi(true);
@@ -82,7 +83,6 @@ public class HouseTrapGameTests {
 	}
 
 	/** A mob with its eyes in a house web gets Slowness II and Weaving, and it takes damage. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 30, structure = ARENA)
 	public void houseWebTrapsMob(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -98,7 +98,6 @@ public class HouseTrapGameTests {
 	}
 
 	/** A mob that the trap kills counts for the house. A mob outside the web does not. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 30, structure = ARENA)
 	public void houseWebKillCountsForHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -118,7 +117,6 @@ public class HouseTrapGameTests {
 	}
 
 	/** The trap spares a spider in the house. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 30, structure = ARENA)
 	public void houseWebSparesSpider(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -133,15 +131,17 @@ public class HouseTrapGameTests {
 		});
 	}
 
-	/** A mob that stays in a house web gets Weakness that rises every two seconds, and Mining Fatigue on the seconds between. */
-	@SuppressWarnings("unused")
+	/**
+	 * A mob that stays in a house web gets Weakness that rises every two seconds, and Mining Fatigue on the seconds
+	 * between.
+	 */
 	@GameTest(maxTicks = 130, structure = ARENA)
 	public void houseWebWeakensMobStepByStep(GameTestHelper helper) {
 		buildHouseRoom(helper);
 		Spider owner = idleSpider(helper, 8.5, 0, 2.5);
 		Pig pig = trappedPig(helper, owner, 5.5);
 		// A large health keeps the pig alive for the whole test.
-		pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(1000.0);
+		Objects.requireNonNull(pig.getAttribute(Attributes.MAX_HEALTH)).setBaseValue(1000.0);
 		pig.setHealth(1000.0F);
 		helper.runAfterDelay(10, () -> {
 			MobEffectInstance weak = pig.getEffect(MobEffects.WEAKNESS);
@@ -161,13 +161,17 @@ public class HouseTrapGameTests {
 			MobEffectInstance tired = pig.getEffect(MobEffects.MINING_FATIGUE);
 			helper.assertTrue(weak != null && weak.getAmplifier() == 2, Component.literal("Weakness at 5.5 s: " + weak));
 			helper.assertTrue(tired != null && tired.getAmplifier() == 2, Component.literal("Mining Fatigue at 5.5 s: " + tired));
-			helper.assertTrue(weak.getDuration() <= 60 && tired.getDuration() <= 60, Component.literal("An effect lasts more than 3 s"));
+			int longest = Math.max(Objects.requireNonNull(weak).getDuration(),
+				Objects.requireNonNull(tired).getDuration());
+			helper.assertTrue(longest <= 60, Component.literal("An effect lasts more than 3 s"));
 			helper.succeed();
 		});
 	}
 
-	/** A spider at its house gets the house buff with no end. A hit by an entity gives it a time per kill and clears the house. */
-	@SuppressWarnings("unused")
+	/**
+	 * A spider at its house gets the house buff with no end. A hit by an entity gives it a time per kill and clears the
+	 * house.
+	 */
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void spiderTakesHouseBuffAtHomeUntilHit(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -187,7 +191,7 @@ public class HouseTrapGameTests {
 		helper.assertTrue(resistance != null && resistance.getAmplifier() == 0 && resistance.isInfiniteDuration(),
 			Component.literal("The spider has no infinite Resistance I"));
 		helper.assertTrue(registry.kills(owner.getUUID()) == 3, Component.literal("The visit used the kills"));
-		Pig attacker = helper.spawn(EntityTypes.PIG, new Vec3(6.5, 0, 2.5));
+		Pig attacker = webTarget(helper, 6.5);
 		owner.hurtServer(helper.getLevel(), helper.getLevel().damageSources().mobAttack(attacker), 1.0F);
 		strength = owner.getEffect(MobEffects.STRENGTH);
 		resistance = owner.getEffect(MobEffects.RESISTANCE);
@@ -200,7 +204,6 @@ public class HouseTrapGameTests {
 	}
 
 	/** A hit without an attacker leaves the infinite buff. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void damageWithoutAttackerKeepsHouseBuff(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -218,7 +221,6 @@ public class HouseTrapGameTests {
 	}
 
 	/** A social spider gets level 1 at most, and 5 seconds per kill after a hit. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void socialSpiderGetsWeakerHouseBuff(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -235,7 +237,7 @@ public class HouseTrapGameTests {
 		MobEffectInstance resistance = owner.getEffect(MobEffects.RESISTANCE);
 		helper.assertTrue(strength != null && strength.getAmplifier() == 0 && resistance != null && resistance.getAmplifier() == 0,
 			Component.literal("A social spider has more than level I"));
-		Pig attacker = helper.spawn(EntityTypes.PIG, new Vec3(6.5, 0, 2.5));
+		Pig attacker = webTarget(helper, 6.5);
 		owner.hurtServer(helper.getLevel(), helper.getLevel().damageSources().mobAttack(attacker), 1.0F);
 		strength = owner.getEffect(MobEffects.STRENGTH);
 		helper.assertTrue(strength != null && strength.getDuration() == 400, Component.literal("Strength after the hit: " + strength));
@@ -243,7 +245,6 @@ public class HouseTrapGameTests {
 	}
 
 	/** A spider away from its house gets no house buff. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void spiderAwayFromHomeGetsNoHouseBuff(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -257,8 +258,9 @@ public class HouseTrapGameTests {
 		helper.succeed();
 	}
 
-	/** A spider that kills a mob in the web of its house earns a kill for the house. A spider of another house does not. */
-	@SuppressWarnings("unused")
+	/**
+	 * A spider that kills a mob in the web of its house earns a kill for the house. A spider of another house does not.
+	 */
 	@GameTest(maxTicks = 30, structure = ARENA)
 	public void spiderKillInHouseWebCountsForHouse(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -267,7 +269,7 @@ public class HouseTrapGameTests {
 		Pig first = trappedPig(helper, owner, 5.5);
 		Pig second = trappedPig(helper, owner, 5.5);
 		for (Pig pig : new Pig[] {first, second}) {
-			pig.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000.0);
+			Objects.requireNonNull(pig.getAttribute(Attributes.MAX_HEALTH)).setBaseValue(1000.0);
 			pig.setHealth(1000.0F);
 		}
 		helper.runAfterDelay(5, () -> {

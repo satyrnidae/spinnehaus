@@ -20,7 +20,8 @@ The original Forge source is available as an extra working directory at `D:\TheC
 - Game tests run in parallel. A test must not change the shared static `SpidersConfig`.
 - To run one game test, filter the `runGametest` output. Strip ANSI colors before grepping the log.
 - Game tests are in `src/gametest/java/.../gametest/` (`*GameTests` bundles hold the server tests, with shared helpers in `GameTestSupport`; `*ClientTest` hold the scenes).
-- JUnit tests are in `src/test/java/`. They hold pure logic (spawn curve, web, client store).
+- JUnit tests are in `src/test/java/`. They hold pure logic (config, spawn curve, pounce math, web, house,
+  debug payload, client store).
 
 ## Architecture
 
@@ -45,7 +46,10 @@ Goals run about every second tick.
 - `WebThrowGoal` (3): a snowball with a cobweb item. `WebDecay` (`SavedData`) removes thrown webs later.
 - `RetreatGoal` (1): run away to get range, throw webs, fight if cornered.
 - `FleeToHouseGoal` (2): flee to the house at low health. `emboldened` lowers the flee health after a house visit.
-- `ReturnHouseGoal` and `WanderAwayGoal` (4), `IdleWebGoal` (5).
+- `ReturnHouseGoal`: three instances. In daylight (3), when hurt (4) and at full health (7).
+- `WanderAwayGoal` (4), `IdleWebGoal` (5). `SurfaceStrollGoal` replaces the vanilla random stroll.
+- `HouseRegistry` (`SavedData`) keeps the houses of a world. It handles shared, abandoned and claimed houses.
+- `HouseTrap` slows and damages mobs in house webs. `HouseBuff` gives a spider a buff for the kills of its house.
 - `SpiderHouse`: the house is a `List<BlockPos>` of web cells kept in a Brain memory. It is saved under the `Brain` tag.
   It reads the old `SpidersBrain` tag as a fallback. A house break (`SpidersMod` registers a Fabric
   `PlayerBlockBreakEvents.AFTER` hook) or a prune calls `SpiderHouse.destroyed`, which clears the memory.

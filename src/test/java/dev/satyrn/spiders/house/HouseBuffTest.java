@@ -1,9 +1,8 @@
 // Tests the buff levels that a house earns from the mobs that its webs kill.
 package dev.satyrn.spiders.house;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class HouseBuffTest {
 	/** The first, third and fifth kill raise Strength. The levels are 0 to 3. */

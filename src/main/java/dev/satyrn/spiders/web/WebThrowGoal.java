@@ -31,7 +31,12 @@ public class WebThrowGoal extends Goal {
 		if (this.mob.distanceToSqr(target) < far * far || this.mob.getRandom().nextDouble() >= this.chance.getAsDouble()) {
 			return false;
 		}
-		return SpiderWebs.tryThrow(this.mob, target);
+		return SpiderWebs.ready(this.mob, target);
+	}
+
+	@Override
+	public void start() {
+		SpiderWebs.tryThrow(this.mob, this.mob.getTarget());
 	}
 
 	@Override

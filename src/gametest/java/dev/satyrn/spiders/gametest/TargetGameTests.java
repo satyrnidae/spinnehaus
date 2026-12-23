@@ -1,17 +1,17 @@
 // Game tests for the targets of a spider and its walk after a kill.
 package dev.satyrn.spiders.gametest;
 
-import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.satyrn.spiders.house.SpiderHouse;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.animal.pig.Pig;
 import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.absolute;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildHouseRoom;
@@ -19,7 +19,9 @@ import static dev.satyrn.spiders.gametest.GameTestSupport.floor;
 import static dev.satyrn.spiders.gametest.GameTestSupport.isolate;
 
 public class TargetGameTests {
-	/** Spawns a spider with the vanilla goals and a mob without AI in view. Then it waits until the spider targets it. */
+	/**
+	 * Spawns a spider with the vanilla goals and a mob without AI in view. Then it waits until the spider targets it.
+	 */
 	private static void expectTarget(GameTestHelper helper, Mob prey) {
 		isolate(helper, 0, 1, 9, 3);
 		floor(helper, 0, 9, 1, 3, -1);
@@ -32,19 +34,16 @@ public class TargetGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 300, structure = ARENA)
 	public void spiderTargetsBee(GameTestHelper helper) {
 		expectTarget(helper, helper.spawn(EntityTypes.BEE, new Vec3(6.5, 1, 2.5)));
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 300, structure = ARENA)
 	public void spiderTargetsSilverfish(GameTestHelper helper) {
 		expectTarget(helper, helper.spawn(EntityTypes.SILVERFISH, new Vec3(6.5, 1, 2.5)));
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 300, structure = ARENA)
 	public void spiderIgnoresBat(GameTestHelper helper) {
 		isolate(helper, 0, 1, 9, 3);
@@ -59,7 +58,6 @@ public class TargetGameTests {
 	}
 
 	/** A spider with a house kills its target. Then it goes home and does not stand at the place of the kill. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 700, structure = ARENA)
 	public void spiderGoesHomeAfterKill(GameTestHelper helper) {
 		buildHouseRoom(helper);
@@ -75,6 +73,9 @@ public class TargetGameTests {
 		helper.onEachTick(() -> {
 			if (!pig.isAlive()) {
 				killed[0] = true;
+			} else if (spider.getTarget() == null) {
+				// By day a spider may give up its target. The test gives the target back until the kill.
+				spider.setTarget(pig);
 			}
 			if (killed[0] && spider.position().distanceTo(Vec3.atCenterOf(cell)) < 4.0) {
 				helper.succeed();
@@ -83,7 +84,6 @@ public class TargetGameTests {
 	}
 
 	/** A spider without a house kills its target. Then it walks on at once and does not stand over the kill. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 300, structure = ARENA)
 	public void spiderWalksOnAfterKill(GameTestHelper helper) {
 		isolate(helper, 0, 1, 20, 8);
@@ -100,10 +100,13 @@ public class TargetGameTests {
 				if (!pig.isAlive()) {
 					killTick[0] = spider.tickCount;
 					spot[0] = spider.position();
+				} else if (spider.getTarget() == null) {
+					// By day a spider may give up its target. The test gives the target back until the kill.
+					spider.setTarget(pig);
 				}
 				return;
 			}
-			if (spider.position().distanceTo(spot[0]) > 2.0 && spider.tickCount - killTick[0] <= 60) {
+			if (spot[0].distanceTo(spider.position()) > 2.0 && spider.tickCount - killTick[0] <= 60) {
 				helper.succeed();
 			} else if (spider.tickCount - killTick[0] > 60) {
 				helper.fail(Component.literal("The spider stood at the kill for 3 seconds"));

@@ -40,7 +40,7 @@ Pick: A. The user set the range and the web rule. The approach was proposed by C
 
 ### Pounce
 
-- The branch runs if the spider clings to a surface that is not the floor, and the target is in range.
+- The branch runs on each surface, the floor included, if the target is in range.
 - Range: new config value `pounceRange` in `SpidersConfig`. Default is a Claude call: 16 blocks.
 - The launch speed comes from a ballistic solution to the target position, capped at a maximum speed.
 - The launch needs line of sight and an arc free of blocks. The arc check follows `JumpModel.firstBlocked`.

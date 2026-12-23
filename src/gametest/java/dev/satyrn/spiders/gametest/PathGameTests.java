@@ -1,28 +1,29 @@
 // Game tests for the surface path finder: diagonals, corners, hazards, water and body clearance.
 package dev.satyrn.spiders.gametest;
 
-import java.util.ArrayList;
-import java.util.List;
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.path.SurfaceNode;
-import net.minecraft.world.level.pathfinder.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.monster.spider.Spider;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.Vec3;
-import java.util.HashSet;
-import java.util.Set;
-import net.minecraft.core.Direction;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.skeleton.Skeleton;
+import net.minecraft.world.entity.monster.spider.Spider;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
 import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.chase;
 import static dev.satyrn.spiders.gametest.GameTestSupport.clearBox;
@@ -31,10 +32,11 @@ import static dev.satyrn.spiders.gametest.GameTestSupport.floor;
 import static dev.satyrn.spiders.gametest.GameTestSupport.hasKind;
 import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
 import static dev.satyrn.spiders.gametest.GameTestSupport.isolate;
+import static dev.satyrn.spiders.gametest.GameTestSupport.keepWalkingTo;
 import static dev.satyrn.spiders.gametest.GameTestSupport.pathTo;
+import static dev.satyrn.spiders.gametest.GameTestSupport.spiderAtFlatGap;
 
 public class PathGameTests {
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20)
 	public void pathUsesDiagonals(GameTestHelper helper) {
 		for (int x = 0; x <= 8; x++) {
@@ -45,6 +47,7 @@ public class PathGameTests {
 		Spider spider = idleSpider(helper, 1.5, 1, 1.5);
 		Path path = pathTo(helper, spider, new BlockPos(6, 1, 6));
 		helper.assertTrue(path != null && path.canReach(), Component.literal("The path does not reach the target"));
+		Objects.requireNonNull(path);
 		// A path without diagonals needs 10 steps. A diagonal path needs 5.
 		helper.assertTrue(path.getNodeCount() <= 8, Component.literal("The path has " + path.getNodeCount() + " nodes"));
 		helper.succeed();
@@ -75,6 +78,7 @@ public class PathGameTests {
 				sides.add(from.offset(0, 0, dz));
 			}
 			for (BlockPos side : sides) {
+				Objects.requireNonNull(side);
 				if (!helper.getLevel().getBlockState(side).getCollisionShape(helper.getLevel(), side).isEmpty()) {
 					return "Step " + i + " from " + from + " to " + b.asBlockPos() + " cuts the corner at " + side;
 				}
@@ -83,7 +87,6 @@ public class PathGameTests {
 		return null;
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 200)
 	public void spiderWalksDiagonallyToTarget(GameTestHelper helper) {
 		for (int x = 0; x <= 9; x++) {
@@ -98,10 +101,9 @@ public class PathGameTests {
 		double startZ = spider.getZ();
 		double[] maxOffLine = { 0.0 };
 		helper.onEachTick(() -> {
-			if (spider.getNavigation().isDone()) {
-				spider.getNavigation().moveTo(absTarget.getX() + 0.5, absTarget.getY(), absTarget.getZ() + 0.5, 1.0);
-			}
-			// Distance from the straight diagonal line. A diagonal path stays near it. A path with right angles does not.
+			keepWalkingTo(spider, absTarget);
+			// Distance from the straight diagonal line. A diagonal path stays near it. A path with right angles does
+			// not.
 			double offLine = Math.abs((spider.getX() - startX) - (spider.getZ() - startZ)) / Math.sqrt(2.0);
 			maxOffLine[0] = Math.max(maxOffLine[0], offLine);
 			if (Math.abs(spider.getX() - (absTarget.getX() + 0.5)) < 0.8 && Math.abs(spider.getZ() - (absTarget.getZ() + 0.5)) < 0.8) {
@@ -111,7 +113,6 @@ public class PathGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathDoesNotCutCorners(GameTestHelper helper) {
 		// The arena is a strip along the z axis. Neighbor tests use the space beside it.
@@ -131,11 +132,11 @@ public class PathGameTests {
 		Spider spider = idleSpider(helper, 3.5, 1, 6.5);
 		for (BlockPos target : new BlockPos[] { new BlockPos(6, 1, 10), new BlockPos(1, 1, 10), new BlockPos(6, 1, 2),
 			new BlockPos(1, 1, 2) }) {
-			Path path = pathTo(helper, spider, target);
+			Path path = pathTo(helper, spider, Objects.requireNonNull(target));
 			helper.assertTrue(path != null && path.canReach(), Component.literal("No path to " + target + ": "
 				+ (path == null ? "null" : describe(helper, path))));
 			String cut = findCornerCut(helper, path);
-			helper.assertTrue(cut == null, Component.literal(String.valueOf(cut)));
+			helper.assertTrue(cut == null, Component.literal("" + cut));
 		}
 		helper.succeed();
 	}
@@ -150,7 +151,7 @@ public class PathGameTests {
 			if (index[0] >= waypoints.length) {
 				return;
 			}
-			BlockPos wp = helper.absolutePos(waypoints[index[0]]);
+			BlockPos wp = helper.absolutePos(Objects.requireNonNull(waypoints[index[0]]));
 			Vec3 center = Vec3.atBottomCenterOf(wp);
 			if (spider.position().distanceTo(center.add(0, 0.4, 0)) < 1.3 && spider.getBoundingBox().inflate(0.6).contains(center.add(0, 0.4, 0))) {
 				index[0]++;
@@ -158,15 +159,12 @@ public class PathGameTests {
 					onDone.run();
 					return;
 				}
-				wp = helper.absolutePos(waypoints[index[0]]);
+				wp = helper.absolutePos(Objects.requireNonNull(waypoints[index[0]]));
 			}
-			if (spider.getNavigation().isDone()) {
-				spider.getNavigation().moveTo(wp.getX() + 0.5, wp.getY(), wp.getZ() + 0.5, 1.0);
-			}
+			keepWalkingTo(spider, wp);
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 600, structure = ARENA)
 	public void spiderCrossesHillside(GameTestHelper helper) {
 		// A hill with steps up and down, 5 blocks wide. The profile is the height of the top block of each column.
@@ -183,13 +181,13 @@ public class PathGameTests {
 		BlockPos[] waypoints = { new BlockPos(4, 3, 2), new BlockPos(7, 5, 2), new BlockPos(10, 3, 2), new BlockPos(13, 1, 2) };
 		followWaypoints(helper, spider, waypoints, normals, () -> {
 			double height = spider.getY() - helper.absolutePos(BlockPos.ZERO).getY();
-			// The hill top is 5 blocks high. The last waypoint is on the low ground, so the spider may still be falling.
+			// The hill top is 5 blocks high. The last waypoint is on the low ground, so the spider may still be
+			// falling.
 			helper.assertTrue(height < 3.0, Component.literal("The spider ended high at " + height));
 			helper.succeed();
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathPrefersWalking(GameTestHelper helper) {
 		isolate(helper, 0, 0, 9, 4);
@@ -205,7 +203,9 @@ public class PathGameTests {
 		helper.succeed();
 	}
 
-	/** Returns true if a node of the path is a node of the given kind at the given column, relative to the structure. */
+	/**
+	 * Returns true if a node of the path is a node of the given kind at the given column, relative to the structure.
+	 */
 	private static boolean hasKindAt(GameTestHelper helper, Path path, SurfaceNode.Kind kind, int x, int z) {
 		if (path == null) {
 			return false;
@@ -220,7 +220,6 @@ public class PathGameTests {
 		return false;
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathAvoidsFireCell(GameTestHelper helper) {
 		isolate(helper, 0, 2, 9, 2);
@@ -233,7 +232,6 @@ public class PathGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathNoDropOntoBerryBush(GameTestHelper helper) {
 		isolate(helper, 0, 1, 9, 3);
@@ -253,48 +251,34 @@ public class PathGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathNoJumpOntoFire(GameTestHelper helper) {
-		isolate(helper, 0, 1, 9, 3);
-		floor(helper, 0, 3, 1, 3, -1);
-		floor(helper, 6, 9, 1, 3, -1);
-		for (int z = 1; z <= 3; z++) {
-			helper.setBlock(new BlockPos(6, 0, z), Blocks.FIRE);
-		}
-		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
-		chase(helper, spider);
-		Path path = pathTo(helper, spider, new BlockPos(8, 0, 2));
-		for (int z = 1; z <= 3; z++) {
-			helper.assertTrue(!hasKindAt(helper, path, SurfaceNode.Kind.JUMP, 6, z),
-				Component.literal("The path jumps onto the fire: " + describe(helper, path)));
-		}
-		helper.succeed();
+		assertNoJumpOnto(helper, Objects.requireNonNull(Blocks.FIRE.defaultBlockState()), "fire");
 	}
 
 	/** A stalagmite is not free and has no sturdy top face, so no node can land on it. This test keeps that so. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathNoJumpOntoStalagmite(GameTestHelper helper) {
-		isolate(helper, 0, 1, 9, 3);
-		floor(helper, 0, 3, 1, 3, -1);
-		floor(helper, 6, 9, 1, 3, -1);
-		BlockState tip = Blocks.POINTED_DRIPSTONE.defaultBlockState().setValue(
-			PointedDripstoneBlock.TIP_DIRECTION, Direction.UP);
+		BlockState tip = Objects.requireNonNull(Blocks.POINTED_DRIPSTONE.defaultBlockState().setValue(
+			PointedDripstoneBlock.TIP_DIRECTION, Direction.UP));
+		assertNoJumpOnto(helper, tip, "stalagmite");
+	}
+
+	/** Puts the hazard on the first column of the far platform. No jump of the path may land on it. */
+	private static void assertNoJumpOnto(GameTestHelper helper, BlockState hazard, String name) {
+		Spider spider = spiderAtFlatGap(helper);
 		for (int z = 1; z <= 3; z++) {
-			helper.setBlock(new BlockPos(6, 0, z), tip);
+			helper.setBlock(new BlockPos(6, 0, z), Objects.requireNonNull(hazard));
 		}
-		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
 		chase(helper, spider);
 		Path path = pathTo(helper, spider, new BlockPos(8, 0, 2));
 		for (int z = 1; z <= 3; z++) {
 			helper.assertTrue(!hasKindAt(helper, path, SurfaceNode.Kind.JUMP, 6, z),
-				Component.literal("The path jumps onto the stalagmite: " + describe(helper, path)));
+				Component.literal("The path jumps onto the " + name + ": " + describe(helper, path)));
 		}
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20)
 	public void pathSwimsAcrossWater(GameTestHelper helper) {
 		for (int x = 0; x <= 8; x++) {
@@ -314,7 +298,6 @@ public class PathGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20)
 	public void pathPassesOpenGate(GameTestHelper helper) {
 		for (int x = 0; x <= 8; x++) {
@@ -330,8 +313,8 @@ public class PathGameTests {
 				}
 			}
 		}
-		helper.setBlock(new BlockPos(4, 1, 4), Blocks.OAK_FENCE_GATE.defaultBlockState()
-			.setValue(FenceGateBlock.OPEN, true));
+		helper.setBlock(new BlockPos(4, 1, 4), Objects.requireNonNull(Blocks.OAK_FENCE_GATE.defaultBlockState()
+			.setValue(FenceGateBlock.OPEN, true)));
 		Spider spider = idleSpider(helper, 4.5, 1, 1.5);
 		Path path = pathTo(helper, spider, new BlockPos(4, 1, 7));
 		helper.assertTrue(path != null && path.canReach(), Component.literal("The path does not reach the target"));
@@ -362,12 +345,11 @@ public class PathGameTests {
 
 	private static Spider scaledSpider(GameTestHelper helper, double scale) {
 		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
-		spider.getAttribute(Attributes.SCALE).setBaseValue(scale);
+		Objects.requireNonNull(spider.getAttribute(Attributes.SCALE)).setBaseValue(scale);
 		spider.refreshDimensions();
 		return spider;
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathDefaultSpiderFitsSlot(GameTestHelper helper) {
 		buildCorridor(helper, 1, 1);
@@ -376,7 +358,6 @@ public class PathGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathLargeSpiderRefusesSlot(GameTestHelper helper) {
 		buildCorridor(helper, 1, 3);
@@ -385,7 +366,6 @@ public class PathGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathLargeSpiderUsesWideCorridor(GameTestHelper helper) {
 		buildCorridor(helper, 2, 3);
@@ -394,7 +374,6 @@ public class PathGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathLargeSpiderRefusesLowCorridor(GameTestHelper helper) {
 		buildCorridor(helper, 2, 1);
@@ -411,7 +390,6 @@ public class PathGameTests {
 		return spider;
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathJockeyRefusesLowOpening(GameTestHelper helper) {
 		buildCorridor(helper, 1, 2);
@@ -420,7 +398,6 @@ public class PathGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathJockeyUsesTallOpening(GameTestHelper helper) {
 		buildCorridor(helper, 1, 3);
@@ -429,7 +406,6 @@ public class PathGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathUnmountedSpiderUsesLowOpening(GameTestHelper helper) {
 		buildCorridor(helper, 1, 2);

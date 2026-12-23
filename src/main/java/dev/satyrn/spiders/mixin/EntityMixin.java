@@ -1,13 +1,15 @@
-// Hooks the move and on-position methods of an entity for climbers.
+// Hooks the move and on-position methods of an entity for climbers. A removed spider abandons its house here.
 package dev.satyrn.spiders.mixin;
 
 import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.climb.ClimbPhysics;
+import dev.satyrn.spiders.house.SpiderHouse;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,8 +18,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import dev.satyrn.spiders.house.SpiderHouse;
-import net.minecraft.world.entity.monster.spider.Spider;
 
 @Mixin(Entity.class)
 public abstract class EntityMixin {
@@ -49,8 +49,8 @@ public abstract class EntityMixin {
 	private float moveDist;
 
 	/**
-	 * Vanilla counts only the horizontal distance toward the next step sound, so a climber that moves up a wall is silent.
-	 * Before the sound check, the vertical distance of a climber on a wall is added.
+	 * Vanilla counts only the horizontal distance toward the next step sound, so a climber that moves up a wall is
+	 * silent. Before the sound check, the vertical distance of a climber on a wall is added.
 	 */
 	@Inject(method = "applyMovementEmissionAndPlaySound", at = @At("HEAD"))
 	private void spiders$wallSteps(Entity.MovementEmission emission, Vec3 clippedMovement, BlockPos effectPos,

@@ -2,7 +2,6 @@
 package dev.satyrn.spiders.mixin;
 
 import java.util.Optional;
-
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.world.entity.Entity;
@@ -15,10 +14,6 @@ public interface EntityAccessor {
 	static EntityDataAccessor<Optional<Component>> spiders$customName() {
 		throw new AssertionError();
 	}
-
-	/** The distance at which the entity plays its next step sound. A change means that it played a step. */
-	@Accessor("nextStep")
-	float spiders$nextStep();
 
 	@Accessor("DATA_CUSTOM_NAME_VISIBLE")
 	static EntityDataAccessor<Boolean> spiders$customNameVisible() {

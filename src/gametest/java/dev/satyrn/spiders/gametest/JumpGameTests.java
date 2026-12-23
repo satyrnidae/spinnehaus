@@ -6,18 +6,21 @@ import dev.satyrn.spiders.climb.ClimbState;
 import dev.satyrn.spiders.path.JumpModel;
 import dev.satyrn.spiders.path.SurfaceNavigation;
 import dev.satyrn.spiders.path.SurfaceNode;
-import net.minecraft.world.level.pathfinder.Path;
+import java.lang.reflect.Field;
+import java.util.Objects;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.core.Direction;
-import net.minecraft.world.entity.LivingEntity;
+import org.jspecify.annotations.NonNull;
 import static dev.satyrn.spiders.gametest.GameTestSupport.ARENA;
 import static dev.satyrn.spiders.gametest.GameTestSupport.buildFiveBlockGap;
 import static dev.satyrn.spiders.gametest.GameTestSupport.chase;
@@ -27,16 +30,27 @@ import static dev.satyrn.spiders.gametest.GameTestSupport.floor;
 import static dev.satyrn.spiders.gametest.GameTestSupport.hasKind;
 import static dev.satyrn.spiders.gametest.GameTestSupport.idleSpider;
 import static dev.satyrn.spiders.gametest.GameTestSupport.isolate;
+import static dev.satyrn.spiders.gametest.GameTestSupport.keepWalkingTo;
 import static dev.satyrn.spiders.gametest.GameTestSupport.pathTo;
+import static dev.satyrn.spiders.gametest.GameTestSupport.spiderAtFlatGap;
 
 public class JumpGameTests {
-	@SuppressWarnings("unused")
+	/** The arc check of a jump uses the height of a spider without the random spawn scale. */
+	@GameTest(maxTicks = 20, structure = ARENA)
+	public void jumpModelUsesSpiderHeight(GameTestHelper helper) throws ReflectiveOperationException {
+		Spider spider = idleSpider(helper, 2.5, 0, 2.5);
+		TestSpiders.resetScale(spider);
+		Field field = JumpModel.class.getDeclaredField("BODY_HEIGHT");
+		field.setAccessible(true);
+		float model = field.getFloat(null);
+		helper.assertTrue(Math.abs(spider.getBbHeight() - model) < 0.001F,
+			Component.literal("The spider is " + spider.getBbHeight() + " high and the model uses " + model));
+		helper.succeed();
+	}
+
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathJumpsFlatGap(GameTestHelper helper) {
-		isolate(helper, 0, 1, 9, 3);
-		floor(helper, 0, 3, 1, 3, -1);
-		floor(helper, 6, 9, 1, 3, -1);
-		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		Spider spider = spiderAtFlatGap(helper);
 		chase(helper, spider);
 		Path path = pathTo(helper, spider, new BlockPos(8, 0, 2));
 		helper.assertTrue(path != null && path.canReach(), Component.literal("The path does not reach the far floor: " + describe(helper, path)));
@@ -44,19 +58,14 @@ public class JumpGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathJumpsToWallFace(GameTestHelper helper) {
-		isolate(helper, 0, 1, 9, 3);
-		floor(helper, 0, 3, 1, 3, -1);
-		// The wall is 3 empty columns away and goes below the floor level. The target is on the wall, 2 blocks down.
-		for (int y = -8; y <= 3; y++) {
-			floor(helper, 7, 7, 1, 3, y);
-		}
-		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		// The target is on the wall, 2 blocks down.
+		Spider spider = spiderAtWallGap(helper);
 		chase(helper, spider);
 		Path path = pathTo(helper, spider, new BlockPos(6, -2, 2));
 		helper.assertTrue(path != null && path.canReach(), Component.literal("The path does not reach the wall: " + describe(helper, path)));
+		Objects.requireNonNull(path);
 		boolean wallJump = false;
 		for (int i = 0; i < path.getNodeCount(); i++) {
 			wallJump |= path.getNode(i) instanceof SurfaceNode n && n.kind == SurfaceNode.Kind.JUMP
@@ -67,7 +76,6 @@ public class JumpGameTests {
 	}
 
 	/** A bridge far to the side makes the crawl longer than a jump with its cost. The spider jumps. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathJumpsWhenCrawlIsLonger(GameTestHelper helper) {
 		isolate(helper, 0, 0, 9, 4);
@@ -82,7 +90,6 @@ public class JumpGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathNoJumpOverWideGap(GameTestHelper helper) {
 		int gap = JumpModel.maxGap(0) + 2;
@@ -97,7 +104,6 @@ public class JumpGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathNoJumpUnderLowCeiling(GameTestHelper helper) {
 		isolate(helper, 0, 1, 9, 3);
@@ -113,36 +119,36 @@ public class JumpGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathNoJumpWithoutTarget(GameTestHelper helper) {
-		isolate(helper, 0, 1, 9, 3);
-		floor(helper, 0, 3, 1, 3, -1);
-		floor(helper, 6, 9, 1, 3, -1);
-		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		Spider spider = spiderAtFlatGap(helper);
 		Path path = pathTo(helper, spider, new BlockPos(8, 0, 2));
 		helper.assertTrue(path == null || !hasKind(path, SurfaceNode.Kind.JUMP),
 			Component.literal("The path jumps without a target: " + describe(helper, path)));
 		helper.succeed();
 	}
 
+	/** A platform, and a wall 3 empty columns away that goes below the floor level, with a spider on the platform. */
+	private static Spider spiderAtWallGap(GameTestHelper helper) {
+		isolate(helper, 0, 1, 9, 3);
+		floor(helper, 0, 3, 1, 3, -1);
+		for (int y = -8; y <= 3; y++) {
+			floor(helper, 7, 7, 1, 3, y);
+		}
+		return idleSpider(helper, 1.5, 0, 2.5);
+	}
+
 	/** Sends the spider to a point again and again until the test ends. The spider has an attack target. */
-	private static void chaseTo(GameTestHelper helper, Spider spider, BlockPos goal) {
+	private static void chaseTo(GameTestHelper helper, Spider spider, @NonNull BlockPos goal) {
 		BlockPos abs = helper.absolutePos(goal);
 		helper.onEachTick(() -> {
-			if (spider.getNavigation().isDone()) {
-				spider.getNavigation().moveTo(abs.getX() + 0.5, abs.getY(), abs.getZ() + 0.5, 1.0);
-			}
+			keepWalkingTo(spider, abs);
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 300, structure = ARENA)
 	public void spiderJumpsFlatGap(GameTestHelper helper) {
-		isolate(helper, 0, 1, 9, 3);
-		floor(helper, 0, 3, 1, 3, -1);
-		floor(helper, 6, 9, 1, 3, -1);
-		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		Spider spider = spiderAtFlatGap(helper);
 		chase(helper, spider);
 		chaseTo(helper, spider, new BlockPos(8, 0, 2));
 		double floorY = helper.absolutePos(BlockPos.ZERO).getY();
@@ -156,13 +162,30 @@ public class JumpGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
+	/** A goal may stop the navigation while the spider is in the air. The landing must then not use the path. */
+	@GameTest(maxTicks = 300, structure = ARENA)
+	public void navigationStopInJumpIsSafe(GameTestHelper helper) {
+		Spider spider = spiderAtFlatGap(helper);
+		chase(helper, spider);
+		SurfaceNavigation<?> navigation = (SurfaceNavigation<?>) spider.getNavigation();
+		BlockPos goal = helper.absolutePos(new BlockPos(8, 0, 2));
+		boolean[] stopped = { false };
+		helper.onEachTick(() -> {
+			if (!stopped[0]) {
+				keepWalkingTo(spider, goal);
+				if (navigation.isJumping()) {
+					navigation.stop();
+					stopped[0] = true;
+				}
+			} else if (!navigation.isJumping()) {
+				helper.succeed();
+			}
+		});
+	}
+
 	@GameTest(maxTicks = 300, structure = ARENA)
 	public void jumpSetsPoseAndPitch(GameTestHelper helper) {
-		isolate(helper, 0, 1, 9, 3);
-		floor(helper, 0, 3, 1, 3, -1);
-		floor(helper, 6, 9, 1, 3, -1);
-		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		Spider spider = spiderAtFlatGap(helper);
 		chase(helper, spider);
 		chaseTo(helper, spider, new BlockPos(8, 0, 2));
 		float[] maxPose = { 0.0F };
@@ -180,15 +203,9 @@ public class JumpGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void spiderJumpsToWallAndClimbs(GameTestHelper helper) {
-		isolate(helper, 0, 1, 9, 3);
-		floor(helper, 0, 3, 1, 3, -1);
-		for (int y = -8; y <= 3; y++) {
-			floor(helper, 7, 7, 1, 3, y);
-		}
-		Spider spider = idleSpider(helper, 1.5, 0, 2.5);
+		Spider spider = spiderAtWallGap(helper);
 		chase(helper, spider);
 		chaseTo(helper, spider, new BlockPos(6, 1, 2));
 		double floorY = helper.absolutePos(BlockPos.ZERO).getY();
@@ -201,7 +218,9 @@ public class JumpGameTests {
 		});
 	}
 
-	/** A ledge that is too far to land on, but its vertical face is in reach. The spider lands on the face and climbs. */
+	/**
+	 * A ledge that is too far to land on, but its vertical face is in reach. The spider lands on the face and climbs.
+	 */
 	private static void buildFarLedge(GameTestHelper helper) {
 		isolate(helper, 0, 1, 9, 3);
 		floor(helper, 0, 3, 1, 3, -1);
@@ -210,7 +229,6 @@ public class JumpGameTests {
 		}
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathJumpsToFaceOfFarLedge(GameTestHelper helper) {
 		buildFarLedge(helper);
@@ -218,6 +236,7 @@ public class JumpGameTests {
 		chase(helper, spider);
 		Path path = pathTo(helper, spider, new BlockPos(9, 0, 2));
 		helper.assertTrue(path != null && path.canReach(), Component.literal("The path does not reach the ledge: " + describe(helper, path)));
+		Objects.requireNonNull(path);
 		boolean faceJump = false;
 		boolean floorJump = false;
 		for (int i = 0; i < path.getNodeCount(); i++) {
@@ -230,7 +249,6 @@ public class JumpGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 500, structure = ARENA)
 	public void spiderJumpsToFaceOfFarLedgeAndClimbs(GameTestHelper helper) {
 		buildFarLedge(helper);
@@ -248,7 +266,9 @@ public class JumpGameTests {
 		});
 	}
 
-	/** A wall with a stub 2 blocks before it. The target is in the 1 block slot between them. The stub is in the arc. */
+	/**
+	 * A wall with a stub 2 blocks before it. The target is in the 1 block slot between them. The stub is in the arc.
+	 */
 	private static void buildBetweenWalls(GameTestHelper helper) {
 		isolate(helper, 0, 1, 9, 3);
 		floor(helper, 0, 3, 1, 3, -1);
@@ -261,7 +281,6 @@ public class JumpGameTests {
 	}
 
 	/** The arc to the face would meet the stub, so the path has no jump to the face. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathNoJumpToFaceBetweenWalls(GameTestHelper helper) {
 		buildBetweenWalls(helper);
@@ -278,7 +297,6 @@ public class JumpGameTests {
 	}
 
 	/** The spider with a target in the slot never takes damage. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 300, structure = ARENA)
 	public void spiderStaysSafeBetweenWalls(GameTestHelper helper) {
 		buildBetweenWalls(helper);
@@ -292,8 +310,8 @@ public class JumpGameTests {
 
 	/**
 	 * The far platform has a wall below its edge, and an outcrop at the bottom of the wall that sticks out toward the
-	 * spider, 3 blocks below the floor of the spider. The face of the wall is too far to reach. The outcrop is in reach.
-	 * A spider takes no fall damage, so it may jump onto the outcrop.
+	 * spider, 3 blocks below the floor of the spider. The face of the wall is too far to reach. The outcrop is in
+	 * reach. A spider takes no fall damage, so it may jump onto the outcrop.
 	 */
 	private static void buildOutcropBelow(GameTestHelper helper) {
 		isolate(helper, 0, 1, 15, 3);
@@ -308,7 +326,6 @@ public class JumpGameTests {
 		}
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathJumpsOntoOutcropBelow(GameTestHelper helper) {
 		buildOutcropBelow(helper);
@@ -320,7 +337,6 @@ public class JumpGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 300, structure = ARENA)
 	public void spiderLaunchesOntoOutcropBelow(GameTestHelper helper) {
 		buildOutcropBelow(helper);
@@ -336,7 +352,6 @@ public class JumpGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathDropsFromHighLedge(GameTestHelper helper) {
 		isolate(helper, 0, 1, 9, 3);
@@ -349,7 +364,6 @@ public class JumpGameTests {
 		helper.succeed();
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20, structure = ARENA)
 	public void pathNoJumpOverFiveBlockGap(GameTestHelper helper) {
 		buildFiveBlockGap(helper);
@@ -362,7 +376,6 @@ public class JumpGameTests {
 	}
 
 	/** The spider tracks a mannequin on the far platform. It does not jump, and it drops the target. */
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 400, structure = ARENA)
 	public void spiderDropsUnreachableTargetAcrossGap(GameTestHelper helper) {
 		buildFiveBlockGap(helper);
@@ -374,7 +387,7 @@ public class JumpGameTests {
 		helper.onEachTick(() -> {
 			// The attack goal of a spider paths to its target again and again, while it has one.
 			if (spider.getTarget() != null && spider.getNavigation().isDone()) {
-				spider.getNavigation().moveTo(spider.getTarget(), 1.0);
+				spider.getNavigation().moveTo(Objects.requireNonNull(spider.getTarget()), 1.0);
 			}
 			helper.assertTrue(((SurfaceNavigation<?>) spider.getNavigation()).jumpsStarted() == 0, Component.literal("The spider jumped"));
 			// The spider may cling to the end face of the platform, but it must not fall into the pit.
@@ -385,7 +398,6 @@ public class JumpGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 800, structure = ARENA)
 	public void spiderRecoversFromMissedJump(GameTestHelper helper) {
 		isolate(helper, 0, 1, 9, 3);
@@ -414,7 +426,6 @@ public class JumpGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 120, structure = ARENA)
 	public void jumpReachMatchesModel(GameTestHelper helper) {
 		// A floor along the x axis, with nothing after the edge. The spider runs, jumps at the edge, and the test
@@ -442,14 +453,15 @@ public class JumpGameTests {
 			}
 			if (jumped[0]) {
 				for (int drop = 0; drop <= 3; drop++) {
-					// The spider has fallen below the floor level by the drop. The first time it passes the level counts.
+					// The spider has fallen below the floor level by the drop. The first time it passes the level
+					// counts.
 					if (reach[drop] < 0 && spider.getY() <= floorY - drop && spider.getX() > edge - 0.5) {
 						reach[drop] = spider.getX() - edge;
 					}
 				}
 			}
 			if (reach[3] >= 0) {
-								for (int drop = 0; drop <= 3; drop++) {
+				for (int drop = 0; drop <= 3; drop++) {
 					helper.assertTrue(JumpModel.maxGap(drop) <= Math.floor(reach[drop] - 1.5),
 						Component.literal("Drop " + drop + ": the model gap " + JumpModel.maxGap(drop) + " is more than the reach "
 							+ reach[drop]));
@@ -460,7 +472,6 @@ public class JumpGameTests {
 		});
 	}
 
-	@SuppressWarnings("unused")
 	@GameTest(maxTicks = 20)
 	public void pathDropsOffLedge(GameTestHelper helper) {
 		for (int x = 0; x <= 8; x++) {
