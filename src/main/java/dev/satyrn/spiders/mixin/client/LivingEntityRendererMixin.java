@@ -7,6 +7,7 @@ import dev.satyrn.spiders.Climber;
 import dev.satyrn.spiders.client.ClientClimbStore;
 import dev.satyrn.spiders.client.ClimbRenderData;
 import dev.satyrn.spiders.client.ClimbRenderStateHolder;
+import java.util.Objects;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.world.entity.LivingEntity;
@@ -34,7 +35,7 @@ public abstract class LivingEntityRendererMixin {
 		}
 		poseStack.translate(data.offsetX(), data.offsetY(), data.offsetZ());
 		// The rotation holds the body yaw. The vanilla code rotates by 180 - bodyRot next, so this undoes that.
-		poseStack.rotate(data.rotation());
+		poseStack.rotate(Objects.requireNonNull(data.rotation()));
 		poseStack.rotateDegrees(Axis.YP, bodyRot - 180.0F);
 	}
 }

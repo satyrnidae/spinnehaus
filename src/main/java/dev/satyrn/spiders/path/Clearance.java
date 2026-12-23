@@ -1,6 +1,7 @@
 // Space that a climber needs in a cell, measured in cells. The path finder uses it to refuse cells that are too small.
 package dev.satyrn.spiders.path;
 
+import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
@@ -66,7 +67,7 @@ public record Clearance(int width, int height) {
 		int count = 1;
 		for (Direction d : new Direction[] { positive, positive.getOpposite() }) {
 			for (int i = 1; i < this.width && count < this.width; i++) {
-				if (!SurfacePathFinder.isFree(level, pos.relative(d, i))) {
+				if (!SurfacePathFinder.isFree(level, pos.relative(Objects.requireNonNull(d), i))) {
 					break;
 				}
 				count++;
